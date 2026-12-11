@@ -1,0 +1,14 @@
+{
+  "name": "Tavern Mini-Games",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Medieval tavern mini-games (Chess, Backgammon, Durak, Solitaire, Dice) with bot AI and map-object triggers.",
+  "icon": "/icon.svg",
+  "action": {
+    "title": "Tavern Games",
+    "icon": "/icon.svg",
+    "popover": "/",
+    "height": 540,
+    "width": 360
+  }
+}

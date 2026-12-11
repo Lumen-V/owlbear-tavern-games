@@ -1,0 +1,323 @@
+import "./style.css";
+import OBR, { Item } from "@owlbear-rodeo/sdk";
+import {
+  getInitialLang,
+  getOpponentLabel,
+  Lang,
+  saveLang,
+  TRANSLATIONS,
+} from "./i18n";
+import {
+  CHANNEL_INVITE,
+  EXTENSION_ID,
+  GameId,
+  MODAL_ID,
+  ObjectTriggerConfig,
+  OpponentMode,
+  TRIGGER_META_KEY,
+} from "./types";
+
+const appTitleEl = document.getElementById("app-title") as HTMLDivElement;
+const appSubtitleEl = document.getElementById("app-subtitle") as HTMLDivElement;
+const langBtn = document.getElementById("lang-btn") as HTMLButtonElement;
+const modeSwitch = document.getElementById("mode-switch") as HTMLDivElement;
+const gamesGrid = document.getElementById("games-grid") as HTMLDivElement;
+const playBtn = document.getElementById("play-btn") as HTMLButtonElement;
+const inviteBtn = document.getElementById("invite-btn") as HTMLButtonElement;
+const triggerTitle = document.getElementById("trigger-title") as HTMLSpanElement;
+const triggerAutoCheckbox = document.getElementById("trigger-auto") as HTMLInputElement;
+const triggerAutoText = document.getElementById("trigger-auto-text") as HTMLSpanElement;
+const triggerStatus = document.getElementById("trigger-status") as HTMLDivElement;
+const bindBtn = document.getElementById("bind-btn") as HTMLButtonElement;
+const unbindBtn = document.getElementById("unbind-btn") as HTMLButtonElement;
+
+let currentLang: Lang = getInitialLang();
+let selectedGame: GameId = "chess";
+let selectedMode: OpponentMode = "bot";
+let currentSelectedItem: Item | null = null;
+let lastAutoTriggeredId: string | null = null;
+let lastAutoTriggeredAt = 0;
+
+function t() {
+  return TRANSLATIONS[currentLang];
+}
+
+function getTriggerConfig(item: Item): ObjectTriggerConfig | null {
+  const raw = item.metadata?.[TRIGGER_META_KEY];
+  if (raw && typeof raw === "object" && "game" in raw && "mode" in raw) {
+    return raw as ObjectTriggerConfig;
+  }
+  return null;
+}
+
+function applyLanguage(): void {
+  const tr = t();
+  document.documentElement.lang = currentLang;
+  appTitleEl.textContent = tr.appTitle;
+  appSubtitleEl.textContent = tr.subtitle;
+  langBtn.textContent = currentLang === "ru" ? "EN" : "RU";
+  playBtn.textContent = tr.playBtn;
+  inviteBtn.textContent = tr.inviteBtn;
+  triggerTitle.textContent = tr.triggerSectionTitle;
+  triggerAutoText.textContent = tr.triggerClickAuto;
+  bindBtn.textContent = tr.triggerBindBtn;
+  unbindBtn.textContent = tr.triggerUnbindBtn;
+
+  modeSwitch.querySelectorAll<HTMLButtonElement>(".mode-btn").forEach((btn) => {
+    const m = btn.dataset.mode as OpponentMode;
+    btn.textContent = m === "bot" ? tr.modeBot : tr.modePvp;
+  });
+
+  (Object.keys(tr.games) as GameId[]).forEach((g) => {
+    const nameEl = document.querySelector(`[data-game-name="${g}"]`);
+    const descEl = document.querySelector(`[data-game-desc="${g}"]`);
+    if (nameEl) nameEl.textContent = tr.games[g].name;
+    if (descEl) descEl.textContent = tr.games[g].desc;
+  });
+
+  updateTriggerStatus();
+}
+
+function updateTriggerStatus(): void {
+  const tr = t();
+  if (!currentSelectedItem) {
+    triggerStatus.textContent = tr.triggerNoneSelected;
+    bindBtn.disabled = true;
+    unbindBtn.classList.add("hidden");
+    return;
+  }
+
+  bindBtn.disabled = false;
+  const itemName = currentSelectedItem.name || "Token";
+  const cfg = getTriggerConfig(currentSelectedItem);
+  if (cfg) {
+    const gameName = tr.games[cfg.game]?.name ?? cfg.game;
+    const modeLabel = getOpponentLabel(tr, cfg.mode);
+    triggerStatus.textContent = `${tr.triggerSelected(itemName)} — ${tr.triggerBoundTo(
+      gameName,
+      modeLabel
+    )}`;
+    unbindBtn.classList.remove("hidden");
+  } else {
+    triggerStatus.textContent = tr.triggerSelected(itemName);
+    unbindBtn.classList.add("hidden");
+  }
+}
+
+function openGameModal(
+  game: GameId,
+  mode: OpponentMode,
+  roomKey: string,
+  seat: "host" | "guest" = "host"
+): void {
+  const tableUrl = new URL("table.html", window.location.href);
+  tableUrl.searchParams.set("game", game);
+  tableUrl.searchParams.set("mode", mode);
+  tableUrl.searchParams.set("room", roomKey);
+  tableUrl.searchParams.set("seat", seat);
+  tableUrl.searchParams.set("lang", currentLang);
+
+  void OBR.modal.open({
+    id: MODAL_ID,
+    url: tableUrl.toString(),
+    width: 820,
+    height: 640,
+  });
+}
+
+async function refreshSelection(selection?: string[]): Promise<void> {
+  if (!selection || selection.length === 0) {
+    currentSelectedItem = null;
+    lastAutoTriggeredId = null;
+    updateTriggerStatus();
+    return;
+  }
+
+  const items = await OBR.scene.items.getItems((item) => item.id === selection[0]);
+  currentSelectedItem = items[0] ?? null;
+  updateTriggerStatus();
+
+  if (currentSelectedItem && triggerAutoCheckbox.checked) {
+    const cfg = getTriggerConfig(currentSelectedItem);
+    const now = Date.now();
+    if (
+      cfg &&
+      (lastAutoTriggeredId !== currentSelectedItem.id ||
+        now - lastAutoTriggeredAt > 2500)
+    ) {
+      lastAutoTriggeredId = currentSelectedItem.id;
+      lastAutoTriggeredAt = now;
+      openGameModal(cfg.game, cfg.mode, `obj-${currentSelectedItem.id}`, "host");
+    }
+  }
+}
+
+async function bindSelectedGame(): Promise<void> {
+  if (!currentSelectedItem) return;
+  const targetId = currentSelectedItem.id;
+  const cfg: ObjectTriggerConfig = {
+    game: selectedGame,
+    mode: selectedMode,
+  };
+  await OBR.scene.items.updateItems([targetId], (draft) => {
+    for (const item of draft) {
+      item.metadata[TRIGGER_META_KEY] = cfg;
+    }
+  });
+  await refreshSelection([targetId]);
+}
+
+async function unbindSelectedGame(): Promise<void> {
+  if (!currentSelectedItem) return;
+  const targetId = currentSelectedItem.id;
+  await OBR.scene.items.updateItems([targetId], (draft) => {
+    for (const item of draft) {
+      delete item.metadata[TRIGGER_META_KEY];
+    }
+  });
+  await refreshSelection([targetId]);
+}
+
+async function registerContextMenus(): Promise<void> {
+  const iconUrl = new URL("icon.svg", window.location.href).href;
+  await OBR.contextMenu.create({
+    id: `${EXTENSION_ID}/play-bound`,
+    icons: [
+      {
+        icon: iconUrl,
+        label: t().contextPlay,
+        filter: {
+          min: 1,
+          max: 1,
+          every: [{ key: ["metadata", TRIGGER_META_KEY], operator: "!=", value: undefined }],
+        },
+      },
+    ],
+    onClick(context) {
+      const item = context.items[0];
+      if (!item) return;
+      const cfg = getTriggerConfig(item);
+      if (cfg) {
+        openGameModal(cfg.game, cfg.mode, `obj-${item.id}`, "host");
+      }
+    },
+  });
+
+  await OBR.contextMenu.create({
+    id: `${EXTENSION_ID}/bind-game`,
+    icons: [
+      {
+        icon: iconUrl,
+        label: t().contextBind,
+        filter: {
+          min: 1,
+          max: 1,
+          roles: ["GM"],
+        },
+      },
+    ],
+    onClick(context) {
+      const item = context.items[0];
+      if (item) {
+        currentSelectedItem = item;
+        updateTriggerStatus();
+      }
+      void OBR.action.open();
+    },
+  });
+}
+
+function setupDomEvents(): void {
+  langBtn.addEventListener("click", () => {
+    currentLang = currentLang === "ru" ? "en" : "ru";
+    saveLang(currentLang);
+    applyLanguage();
+    if (OBR.isReady) {
+      void registerContextMenus();
+    }
+  });
+
+  modeSwitch.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".mode-btn");
+    if (!btn?.dataset.mode) return;
+    selectedMode = btn.dataset.mode as OpponentMode;
+    modeSwitch.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    inviteBtn.classList.toggle(
+      "hidden",
+      selectedMode !== "pvp" || selectedGame === "solitaire"
+    );
+  });
+
+  gamesGrid.addEventListener("click", (e) => {
+    const card = (e.target as HTMLElement).closest<HTMLButtonElement>(".game-card");
+    if (!card?.dataset.game) return;
+    selectedGame = card.dataset.game as GameId;
+    gamesGrid.querySelectorAll(".game-card").forEach((c) => c.classList.remove("active"));
+    card.classList.add("active");
+    inviteBtn.classList.toggle(
+      "hidden",
+      selectedMode !== "pvp" || selectedGame === "solitaire"
+    );
+  });
+
+  playBtn.addEventListener("click", () => {
+    const mode = selectedGame === "solitaire" ? "bot" : selectedMode;
+    const roomKey = `table-${selectedGame}-${Date.now()}`;
+    openGameModal(selectedGame, mode, roomKey, "host");
+  });
+
+  inviteBtn.addEventListener("click", () => {
+    const roomKey = `pvp-${selectedGame}`;
+    void OBR.broadcast.sendMessage(
+      CHANNEL_INVITE,
+      { game: selectedGame, roomKey },
+      { destination: "REMOTE" }
+    );
+    openGameModal(selectedGame, "pvp", roomKey, "host");
+  });
+
+  bindBtn.addEventListener("click", () => {
+    void bindSelectedGame();
+  });
+
+  unbindBtn.addEventListener("click", () => {
+    void unbindSelectedGame();
+  });
+}
+
+async function init(): Promise<void> {
+  setupDomEvents();
+  applyLanguage();
+
+  OBR.onReady(async () => {
+    await registerContextMenus();
+
+    OBR.broadcast.onMessage(CHANNEL_INVITE, (event) => {
+      const data = event.data as { game: GameId; roomKey: string };
+      if (data?.game && data?.roomKey) {
+        openGameModal(data.game, "pvp", data.roomKey, "guest");
+      }
+    });
+
+    const checkScene = async (ready: boolean) => {
+      if (ready) {
+        await refreshSelection(await OBR.player.getSelection());
+      } else {
+        currentSelectedItem = null;
+        updateTriggerStatus();
+      }
+    };
+
+    await checkScene(await OBR.scene.isReady());
+    OBR.scene.onReadyChange((ready) => {
+      void checkScene(ready);
+    });
+
+    OBR.player.onChange((player) => {
+      void refreshSelection(player.selection);
+    });
+  });
+}
+
+void init();

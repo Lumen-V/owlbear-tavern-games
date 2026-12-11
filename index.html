@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tavern Mini-Games — Owlbear Rodeo</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="header">
+        <div class="header-title">
+          <span class="crest">⚜</span>
+          <div>
+            <div id="app-title" class="title-main">Игры Таверны</div>
+            <div id="app-subtitle" class="title-sub">Средневековый игровой стол</div>
+          </div>
+        </div>
+        <button type="button" id="lang-btn" class="lang-btn">EN</button>
+      </header>
+
+      <div class="mode-switch" id="mode-switch">
+        <button type="button" class="mode-btn active" data-mode="bot">Против Бота</button>
+        <button type="button" class="mode-btn" data-mode="pvp">С игроком (PvP)</button>
+      </div>
+
+      <div class="games-grid" id="games-grid">
+        <button type="button" class="game-card active" data-game="chess">
+          <span class="game-emblem">♔</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="chess">Шахматы</div>
+            <div class="game-desc" data-game-desc="chess"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="backgammon">
+          <span class="game-emblem">⛀</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="backgammon">Нарды</div>
+            <div class="game-desc" data-game-desc="backgammon"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="durak">
+          <span class="game-emblem">⚔</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="durak">Дурак</div>
+            <div class="game-desc" data-game-desc="durak"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="solitaire">
+          <span class="game-emblem">♠</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="solitaire">Пасьянс «Косынка»</div>
+            <div class="game-desc" data-game-desc="solitaire"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="dice">
+          <span class="game-emblem">⚅</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="dice">Кости Таверны</div>
+            <div class="game-desc" data-game-desc="dice"></div>
+          </div>
+        </button>
+      </div>
+
+      <div class="play-row">
+        <button type="button" id="play-btn" class="wax-btn">Играть</button>
+        <button type="button" id="invite-btn" class="oak-btn hidden">Позвать всех за стол</button>
+      </div>
+
+      <section class="trigger-card">
+        <div class="trigger-header">
+          <span id="trigger-title">Триггер на объекте карты</span>
+          <label class="auto-check">
+            <input type="checkbox" id="trigger-auto" checked />
+            <span id="trigger-auto-text">Открывать при клике</span>
+          </label>
+        </div>
+        <div id="trigger-status" class="trigger-status"></div>
+        <div class="trigger-actions">
+          <button type="button" id="bind-btn" class="oak-btn" disabled>Привязать игру</button>
+          <button type="button" id="unbind-btn" class="danger-oak-btn hidden">Снять триггер</button>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

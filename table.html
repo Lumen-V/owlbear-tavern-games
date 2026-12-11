@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tavern Table</title>
+  </head>
+  <body>
+    <div id="table-app">
+      <header class="table-header">
+        <div class="table-title-wrap">
+          <span class="crest">⚜</span>
+          <h1 id="game-title">Игры Таверны</h1>
+        </div>
+        <div id="status-banner" class="status-banner">…</div>
+        <div class="table-actions">
+          <button type="button" id="new-game-btn" class="oak-btn">Новая партия</button>
+          <button type="button" id="close-btn" class="wax-btn">Закрыть стол</button>
+        </div>
+      </header>
+
+      <main id="board-root" class="board-root"></main>
+    </div>
+
+    <script type="module" src="/src/table.ts"></script>
+  </body>
+</html>
