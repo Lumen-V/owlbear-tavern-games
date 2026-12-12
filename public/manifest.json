@@ -1,6 +1,6 @@
 {
   "name": "Tavern Mini-Games",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "manifest_version": 1,
   "description": "9 medieval tavern mini-games with 4-tier AI (including Cardsharp & Grandmaster), live GM difficulty switch, and spectator mode.",
   "icon": "/icon.svg",

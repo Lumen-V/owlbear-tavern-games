@@ -49,9 +49,18 @@ body {
 }
 
 .crest {
-  font-size: 22px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
   color: var(--gold);
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.crest svg,
+.game-emblem svg {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 
 .title-main {

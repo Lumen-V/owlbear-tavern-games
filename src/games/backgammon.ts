@@ -328,7 +328,7 @@ export function mountBackgammon(params: {
     const barInfo = document.createElement("button");
     barInfo.type = "button";
     barInfo.className = `oak-btn ${selectedFrom === -1 ? "active" : ""}`;
-    barInfo.textContent = `Bar: ⚪${state.bar[0]} ⚫${state.bar[1]} | Off: ⚪${state.off[0]} ⚫${state.off[1]}`;
+    barInfo.textContent = `Bar: W:${state.bar[0]} B:${state.bar[1]} | Off: W:${state.off[0]} B:${state.off[1]}`;
     barInfo.addEventListener("click", () => {
       if (isMyTurn && state.rolled && state.bar[myTurn] > 0) {
         selectedFrom = -1;
@@ -357,7 +357,7 @@ export function mountBackgammon(params: {
       const diceSpan = document.createElement("span");
       diceSpan.className = "bg-dice-vals";
       diceSpan.textContent =
-        state.dice.length > 0 ? `🎲 ${state.dice.join(" · ")}` : "—";
+        state.dice.length > 0 ? `[ ${state.dice.join(" · ")} ]` : "—";
       diceControls.appendChild(diceSpan);
 
       const bearMove = activeMoves.find((m) => m.to === 24);

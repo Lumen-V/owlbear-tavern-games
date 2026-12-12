@@ -273,7 +273,7 @@ export function mountDurak(params: {
     for (let i = 0; i < state.hands[oppIdx].length; i++) {
       const back = document.createElement("div");
       back.className = "playing-card face-down mini";
-      back.innerHTML = `<span class="c-back">⚜</span>`;
+      back.innerHTML = `<span class="c-back"></span>`;
       oppHandEl.appendChild(back);
     }
 

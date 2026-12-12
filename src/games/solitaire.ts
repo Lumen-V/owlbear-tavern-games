@@ -99,7 +99,7 @@ export function mountSolitaire(params: {
     if (card.faceUp) {
       el.innerHTML = `<span class="c-rank">${RANK_LABELS[card.rank]}</span><span class="c-suit">${card.suit}</span>`;
     } else {
-      el.innerHTML = `<span class="c-back">⚜</span>`;
+      el.innerHTML = `<span class="c-back"></span>`;
     }
     return el;
   };
@@ -121,7 +121,7 @@ export function mountSolitaire(params: {
     const stockBtn = document.createElement("button");
     stockBtn.type = "button";
     stockBtn.className = "sol-slot";
-    stockBtn.textContent = state.stock.length > 0 ? `⚜ ${state.stock.length}` : "↺";
+    stockBtn.textContent = state.stock.length > 0 ? `${state.stock.length}` : "↺";
     stockBtn.addEventListener("click", () => {
       selected = null;
       if (state.stock.length > 0) {

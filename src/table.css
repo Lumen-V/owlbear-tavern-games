@@ -20,6 +20,7 @@ body {
   width: 100%;
   height: 100%;
   font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+  font-variant-emoji: text;
   background: radial-gradient(circle at center, #2c1f15 0%, var(--oak-dark) 100%);
   color: var(--parchment);
   overflow: hidden;
