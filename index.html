@@ -12,7 +12,7 @@
           <span class="crest">⚜</span>
           <div>
             <div id="app-title" class="title-main">Игры Таверны</div>
-            <div id="app-subtitle" class="title-sub">Средневековый игровой стол</div>
+            <div id="app-subtitle" class="title-sub">9 средневековых мини-игр</div>
           </div>
         </div>
         <button type="button" id="lang-btn" class="lang-btn">EN</button>
@@ -23,12 +23,29 @@
         <button type="button" class="mode-btn" data-mode="pvp">С игроком (PvP)</button>
       </div>
 
+      <div class="diff-row" id="diff-row">
+        <span id="diff-label">Сложность бота:</span>
+        <div class="diff-pills" id="diff-pills">
+          <button type="button" class="diff-btn" data-diff="easy">Новичок</button>
+          <button type="button" class="diff-btn" data-diff="medium">Трактирщик</button>
+          <button type="button" class="diff-btn active" data-diff="hard">Гроссмейстер</button>
+        </div>
+      </div>
+
       <div class="games-grid" id="games-grid">
         <button type="button" class="game-card active" data-game="chess">
           <span class="game-emblem">♔</span>
           <div class="game-info">
             <div class="game-name" data-game-name="chess">Шахматы</div>
             <div class="game-desc" data-game-desc="chess"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="checkers">
+          <span class="game-emblem">⛂</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="checkers">Шашки</div>
+            <div class="game-desc" data-game-desc="checkers"></div>
           </div>
         </button>
 
@@ -45,6 +62,30 @@
           <div class="game-info">
             <div class="game-name" data-game-name="durak">Дурак</div>
             <div class="game-desc" data-game-desc="durak"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="naval">
+          <span class="game-emblem">⚓</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="naval">Морской бой</div>
+            <div class="game-desc" data-game-desc="naval"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="gomoku">
+          <span class="game-emblem">✦</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="gomoku">Пять в ряд</div>
+            <div class="game-desc" data-game-desc="gomoku"></div>
+          </div>
+        </button>
+
+        <button type="button" class="game-card" data-game="connect4">
+          <span class="game-emblem">●</span>
+          <div class="game-info">
+            <div class="game-name" data-game-name="connect4">Четыре в ряд</div>
+            <div class="game-desc" data-game-desc="connect4"></div>
           </div>
         </button>
 

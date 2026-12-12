@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode } from "../types";
 
 export interface DiceState {
   scores: [number, number];
@@ -56,6 +56,7 @@ export function mountDice(params: {
   statusEl: HTMLElement;
   tr: Translations;
   mode: OpponentMode;
+  difficulty: BotDifficulty;
   mySeat: "host" | "guest";
   onSync: (state: DiceState) => void;
 }): { updateState: (state: DiceState) => void; reset: () => void } {
@@ -79,22 +80,45 @@ export function mountDice(params: {
 
   const runBotTurn = () => {
     if (params.mode !== "bot" || state.turn !== 1 || state.winner !== null) return;
-    window.setTimeout(() => {
-      const rolled = rollCount(5);
+    let pot = 0;
+    let diceLeft = 5;
+    const bankThreshold =
+      params.difficulty === "easy" ? 200 : params.difficulty === "medium" ? 350 : 450;
+
+    const step = () => {
+      if (state.winner !== null || state.turn !== 1) return;
+      const rolled = rollCount(diceLeft);
       const pts = scoreSelection(rolled);
       if (pts === 0) {
-        state = { ...state, dice: rolled, busted: true };
+        state = { ...state, dice: rolled, turnScore: 0, busted: true };
         render();
         window.setTimeout(() => {
           state = nextTurn(state);
           render();
-        }, 900);
+        }, 850);
         return;
       }
-      const newTotal = state.scores[1] + pts;
+
+      pot += pts;
+      const newTotal = state.scores[1] + pot;
+      const behind = state.scores[0] - state.scores[1];
+      const keepGoing =
+        params.difficulty === "hard" &&
+        newTotal < TARGET_SCORE &&
+        (pot < bankThreshold || (behind > 300 && diceLeft >= 3));
+
+      if (keepGoing && diceLeft >= 4) {
+        diceLeft = 3;
+        state = { ...state, dice: rolled, turnScore: pot, busted: false };
+        render();
+        window.setTimeout(step, 620);
+        return;
+      }
+
       state = {
         ...state,
         dice: rolled,
+        turnScore: 0,
         scores: [state.scores[0], newTotal],
         winner: newTotal >= TARGET_SCORE ? 1 : null,
       };
@@ -103,9 +127,11 @@ export function mountDice(params: {
         window.setTimeout(() => {
           state = nextTurn(state);
           render();
-        }, 900);
+        }, 850);
       }
-    }, 650);
+    };
+
+    window.setTimeout(step, 600);
   };
 
   const render = () => {

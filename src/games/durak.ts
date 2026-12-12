@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode } from "../types";
 
 type Suit = "♠" | "♥" | "♦" | "♣";
 interface Card {
@@ -94,6 +94,7 @@ export function mountDurak(params: {
   statusEl: HTMLElement;
   tr: Translations;
   mode: OpponentMode;
+  difficulty: BotDifficulty;
   mySeat: "host" | "guest";
   onSync: (state: DurakState) => void;
 }): { updateState: (state: DurakState) => void; reset: () => void } {
@@ -145,17 +146,38 @@ export function mountDurak(params: {
       if (state.attacker === 1) {
         // Bot is attacking
         if (state.table.length === 0) {
-          const card = botHand[0];
+          let card = botHand[0];
+          if (params.difficulty === "hard") {
+            // Prefer attacking with paired non-trumps so we can throw-in!
+            const nonTrumps = botHand.filter((c) => c.suit !== state.trumpSuit);
+            const pool = nonTrumps.length > 0 ? nonTrumps : botHand;
+            const paired = pool.find(
+              (c) => pool.filter((o) => o.rank === c.rank).length >= 2
+            );
+            card = paired ?? pool[0];
+          } else if (params.difficulty === "easy") {
+            card = botHand[Math.floor(Math.random() * botHand.length)];
+          }
           if (!card) return;
           state.hands[1] = state.hands[1].filter((c) => c !== card);
           state.table.push({ attack: card, defense: null });
           state.turn = 0;
         } else {
           const ranks = tableRanks(state.table);
+          const allowTrumpThrow =
+            params.difficulty === "hard" &&
+            state.deck.length === 0 &&
+            state.hands[0].length <= 3;
           const extra = botHand.find(
-            (c) => ranks.has(c.rank) && c.suit !== state.trumpSuit
+            (c) =>
+              ranks.has(c.rank) &&
+              (c.suit !== state.trumpSuit || allowTrumpThrow)
           );
-          if (extra && state.hands[0].length > state.table.filter((p) => !p.defense).length) {
+          if (
+            extra &&
+            state.hands[0].length >
+              state.table.filter((p) => !p.defense).length
+          ) {
             state.hands[1] = state.hands[1].filter((c) => c !== extra);
             state.table.push({ attack: extra, defense: null });
             state.turn = 0;
@@ -171,10 +193,21 @@ export function mountDurak(params: {
           state.turn = 0;
         } else {
           const attackCard = state.table[openIdx].attack;
-          const beater = botHand.find((c) =>
+          const beaters = botHand.filter((c) =>
             canBeat(attackCard, c, state.trumpSuit)
           );
-          if (beater) {
+          const beater = beaters[0];
+          // Hard bot strategically takes early if forced to burn an Ace/King trump
+          const saveHighTrump =
+            params.difficulty === "hard" &&
+            state.deck.length > 6 &&
+            beater &&
+            beater.suit === state.trumpSuit &&
+            beater.rank >= 13 &&
+            attackCard.suit !== state.trumpSuit &&
+            state.table.length === 1;
+
+          if (beater && !saveHighTrump) {
             state.hands[1] = state.hands[1].filter((c) => c !== beater);
             state.table[openIdx].defense = beater;
             const stillOpen = state.table.some((p) => !p.defense);

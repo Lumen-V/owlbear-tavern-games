@@ -8,6 +8,7 @@ import {
   TRANSLATIONS,
 } from "./i18n";
 import {
+  BotDifficulty,
   CHANNEL_INVITE,
   EXTENSION_ID,
   GameId,
@@ -21,6 +22,9 @@ const appTitleEl = document.getElementById("app-title") as HTMLDivElement;
 const appSubtitleEl = document.getElementById("app-subtitle") as HTMLDivElement;
 const langBtn = document.getElementById("lang-btn") as HTMLButtonElement;
 const modeSwitch = document.getElementById("mode-switch") as HTMLDivElement;
+const diffRow = document.getElementById("diff-row") as HTMLDivElement;
+const diffLabel = document.getElementById("diff-label") as HTMLSpanElement;
+const diffPills = document.getElementById("diff-pills") as HTMLDivElement;
 const gamesGrid = document.getElementById("games-grid") as HTMLDivElement;
 const playBtn = document.getElementById("play-btn") as HTMLButtonElement;
 const inviteBtn = document.getElementById("invite-btn") as HTMLButtonElement;
@@ -34,6 +38,7 @@ const unbindBtn = document.getElementById("unbind-btn") as HTMLButtonElement;
 let currentLang: Lang = getInitialLang();
 let selectedGame: GameId = "chess";
 let selectedMode: OpponentMode = "bot";
+let selectedDiff: BotDifficulty = "hard";
 let currentSelectedItem: Item | null = null;
 let lastAutoTriggeredId: string | null = null;
 let lastAutoTriggeredAt = 0;
@@ -66,6 +71,12 @@ function applyLanguage(): void {
   modeSwitch.querySelectorAll<HTMLButtonElement>(".mode-btn").forEach((btn) => {
     const m = btn.dataset.mode as OpponentMode;
     btn.textContent = m === "bot" ? tr.modeBot : tr.modePvp;
+  });
+
+  diffLabel.textContent = tr.difficultyLabel;
+  diffPills.querySelectorAll<HTMLButtonElement>(".diff-btn").forEach((btn) => {
+    const d = btn.dataset.diff as BotDifficulty;
+    btn.textContent = tr.difficulties[d];
   });
 
   (Object.keys(tr.games) as GameId[]).forEach((g) => {
@@ -108,11 +119,13 @@ function openGameModal(
   game: GameId,
   mode: OpponentMode,
   roomKey: string,
-  seat: "host" | "guest" = "host"
+  seat: "host" | "guest" = "host",
+  difficulty: BotDifficulty = selectedDiff
 ): void {
   const tableUrl = new URL("table.html", window.location.href);
   tableUrl.searchParams.set("game", game);
   tableUrl.searchParams.set("mode", mode);
+  tableUrl.searchParams.set("diff", difficulty);
   tableUrl.searchParams.set("room", roomKey);
   tableUrl.searchParams.set("seat", seat);
   tableUrl.searchParams.set("lang", currentLang);
@@ -120,8 +133,8 @@ function openGameModal(
   void OBR.modal.open({
     id: MODAL_ID,
     url: tableUrl.toString(),
-    width: 820,
-    height: 640,
+    width: 840,
+    height: 660,
   });
 }
 
@@ -147,7 +160,13 @@ async function refreshSelection(selection?: string[]): Promise<void> {
     ) {
       lastAutoTriggeredId = currentSelectedItem.id;
       lastAutoTriggeredAt = now;
-      openGameModal(cfg.game, cfg.mode, `obj-${currentSelectedItem.id}`, "host");
+      openGameModal(
+        cfg.game,
+        cfg.mode,
+        `obj-${currentSelectedItem.id}`,
+        "host",
+        cfg.difficulty ?? selectedDiff
+      );
     }
   }
 }
@@ -158,6 +177,7 @@ async function bindSelectedGame(): Promise<void> {
   const cfg: ObjectTriggerConfig = {
     game: selectedGame,
     mode: selectedMode,
+    difficulty: selectedDiff,
   };
   await OBR.scene.items.updateItems([targetId], (draft) => {
     for (const item of draft) {
@@ -243,10 +263,19 @@ function setupDomEvents(): void {
     selectedMode = btn.dataset.mode as OpponentMode;
     modeSwitch.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
+    diffRow.classList.toggle("hidden", selectedMode !== "bot" || selectedGame === "solitaire");
     inviteBtn.classList.toggle(
       "hidden",
       selectedMode !== "pvp" || selectedGame === "solitaire"
     );
+  });
+
+  diffPills.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".diff-btn");
+    if (!btn?.dataset.diff) return;
+    selectedDiff = btn.dataset.diff as BotDifficulty;
+    diffPills.querySelectorAll(".diff-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
   });
 
   gamesGrid.addEventListener("click", (e) => {
@@ -255,6 +284,7 @@ function setupDomEvents(): void {
     selectedGame = card.dataset.game as GameId;
     gamesGrid.querySelectorAll(".game-card").forEach((c) => c.classList.remove("active"));
     card.classList.add("active");
+    diffRow.classList.toggle("hidden", selectedMode !== "bot" || selectedGame === "solitaire");
     inviteBtn.classList.toggle(
       "hidden",
       selectedMode !== "pvp" || selectedGame === "solitaire"

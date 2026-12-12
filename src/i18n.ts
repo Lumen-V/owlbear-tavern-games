@@ -1,4 +1,4 @@
-import { GameId, OpponentMode } from "./types";
+import { BotDifficulty, GameId, OpponentMode } from "./types";
 
 export type Lang = "ru" | "en";
 
@@ -9,6 +9,8 @@ export interface Translations {
   subtitle: string;
   modeBot: string;
   modePvp: string;
+  difficultyLabel: string;
+  difficulties: Record<BotDifficulty, string>;
   games: Record<GameId, { name: string; desc: string }>;
   playBtn: string;
   inviteBtn: string;
@@ -40,28 +42,42 @@ export interface Translations {
   score: string;
   bankPoints: string;
   farkle: string;
+  yourFleet: string;
+  enemyWaters: string;
+  hit: string;
+  miss: string;
 }
 
 const RU: Translations = {
   appTitle: "Игры Таверны",
-  subtitle: "Средневековый игровой стол",
+  subtitle: "9 средневековых мини-игр",
   modeBot: "Против Бота",
   modePvp: "С игроком (PvP)",
+  difficultyLabel: "Сложность бота:",
+  difficulties: {
+    easy: "Новичок",
+    medium: "Трактирщик",
+    hard: "Гроссмейстер",
+  },
   games: {
-    chess: { name: "Шахматы", desc: "Классическая королевская партия с ИИ-ботом или PvP" },
-    backgammon: { name: "Нарды", desc: "Короткие нарды на дубовой доске с броском костей" },
-    durak: { name: "Дурак", desc: "Подкидной дурак (36 карт) против хитрого трактирщика" },
-    solitaire: { name: "Пасьянс «Косынка»", desc: "Одиночный средневековый карточный пасьянс" },
-    dice: { name: "Кости Таверны", desc: "Азартная игра в 5 костей (набор очков до 2000)" },
+    chess: { name: "Шахматы", desc: "Королевская партия с альфа-бета ИИ" },
+    checkers: { name: "Шашки", desc: "Обязательный бой, дамки и умный бот" },
+    backgammon: { name: "Нарды", desc: "Короткие нарды на дубовой доске (2d6)" },
+    durak: { name: "Дурак", desc: "Подкидной дурак (36 карт) с козырем" },
+    solitaire: { name: "Пасьянс «Косынка»", desc: "Одиночный средневековый пасьянс" },
+    dice: { name: "Кости Таверны", desc: "Азартная игра в 5 костей до 2000 очков" },
+    naval: { name: "Морской бой", desc: "Сражение флотов 8×8 с метким ИИ" },
+    gomoku: { name: "Пять в ряд", desc: "Гомоку 11×11 — выстройте 5 рун в линию" },
+    connect4: { name: "Четыре в ряд", desc: "Бросайте золотые и алые монеты (7×6)" },
   },
   playBtn: "Играть",
   inviteBtn: "Позвать всех за стол",
   triggerSectionTitle: "Триггер на объекте карты",
-  triggerClickAuto: "Открывать игру при клике на объект",
+  triggerClickAuto: "Открывать при клике",
   triggerNoneSelected: "Выделите токен/стол на карте, чтобы привязать игру",
   triggerSelected: (name) => `Объект: ${name}`,
   triggerBoundTo: (g, m) => `Привязано: ${g} (${m})`,
-  triggerBindBtn: "Привязать выбранную игру",
+  triggerBindBtn: "Привязать игру",
   triggerUnbindBtn: "Снять триггер",
   contextBind: "Привязать игру таверны",
   contextPlay: "Открыть игру таверны",
@@ -84,28 +100,42 @@ const RU: Translations = {
   score: "Очки",
   bankPoints: "Забрать очки",
   farkle: "Промах! Очки хода сгорели",
+  yourFleet: "Ваш флот",
+  enemyWaters: "Воды врага",
+  hit: "Попадание!",
+  miss: "Мимо!",
 };
 
 const EN: Translations = {
   appTitle: "Tavern Games",
-  subtitle: "Medieval Gaming Table",
+  subtitle: "9 Medieval Mini-Games",
   modeBot: "Vs Bot (AI)",
   modePvp: "Vs Player (PvP)",
+  difficultyLabel: "Bot difficulty:",
+  difficulties: {
+    easy: "Novice",
+    medium: "Innkeeper",
+    hard: "Grandmaster",
+  },
   games: {
-    chess: { name: "Chess", desc: "Royal strategy board with AI bot or room PvP" },
-    backgammon: { name: "Backgammon", desc: "Classic oak board with 2d6 dice and bearing off" },
-    durak: { name: "Durak", desc: "36-card Slavic tavern classic against a cunning bot" },
+    chess: { name: "Chess", desc: "Royal strategy with alpha-beta AI" },
+    checkers: { name: "Checkers", desc: "Forced captures, kings, deep AI" },
+    backgammon: { name: "Backgammon", desc: "Classic oak board with 2d6 dice" },
+    durak: { name: "Durak", desc: "36-card Slavic classic with trump suit" },
     solitaire: { name: "Klondike Solitaire", desc: "Solo medieval card patience" },
-    dice: { name: "Tavern Dice", desc: "Push-your-luck 5d6 tavern dice to 2000 points" },
+    dice: { name: "Tavern Dice", desc: "Push-your-luck 5d6 to 2000 points" },
+    naval: { name: "Naval Battle", desc: "8×8 fleet duel with hunt/target AI" },
+    gomoku: { name: "Gomoku (5-in-a-Row)", desc: "11×11 rune board with tactical AI" },
+    connect4: { name: "Connect Four", desc: "7×6 coin rack with depth-6 minimax AI" },
   },
   playBtn: "Play",
   inviteBtn: "Invite Room to Table",
   triggerSectionTitle: "Map Object Trigger",
-  triggerClickAuto: "Auto-open game when clicking bound object",
+  triggerClickAuto: "Auto-open on click",
   triggerNoneSelected: "Select a token/prop on the map to bind a game",
   triggerSelected: (name) => `Object: ${name}`,
   triggerBoundTo: (g, m) => `Bound: ${g} (${m})`,
-  triggerBindBtn: "Bind Selected Game",
+  triggerBindBtn: "Bind Game",
   triggerUnbindBtn: "Remove Trigger",
   contextBind: "Bind Tavern Game",
   contextPlay: "Play Tavern Game",
@@ -128,6 +158,10 @@ const EN: Translations = {
   score: "Score",
   bankPoints: "Bank Points",
   farkle: "Bust! Turn points lost",
+  yourFleet: "Your Fleet",
+  enemyWaters: "Enemy Waters",
+  hit: "Direct Hit!",
+  miss: "Miss!",
 };
 
 export const TRANSLATIONS: Record<Lang, Translations> = { ru: RU, en: EN };

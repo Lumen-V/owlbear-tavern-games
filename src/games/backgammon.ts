@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode } from "../types";
 
 // points[0..23]: positive = Player 0 (White/Ivory, moves 0 -> 23 -> off),
 // negative = Player 1 (Black/Ebony, moves 23 -> 0 -> off)
@@ -153,6 +153,7 @@ export function mountBackgammon(params: {
   statusEl: HTMLElement;
   tr: Translations;
   mode: OpponentMode;
+  difficulty: BotDifficulty;
   mySeat: "host" | "guest";
   onSync: (state: BackgammonState) => void;
 }): { updateState: (state: BackgammonState) => void; reset: () => void } {
@@ -178,6 +179,23 @@ export function mountBackgammon(params: {
       state.rolled = true;
       render();
 
+      const scoreBotBoard = (b: BackgammonState): number => {
+        let sc = b.off[1] * 140 - b.bar[1] * 120 + b.bar[0] * 110;
+        let primes = 0;
+        for (let i = 0; i < 24; i++) {
+          const val = b.points[i];
+          if (val <= -2) {
+            sc += 18 + (i < 6 ? 12 : 0); // Safe anchor / home point!
+            primes++;
+            if (i > 0 && b.points[i - 1] <= -2) sc += 14; // Prime wall bonus
+          } else if (val === -1) {
+            sc -= i < 6 ? 8 : 34; // Avoid exposed blots!
+          }
+          if (val < 0) sc += (24 - i) * (-val) * 1.6; // Race progress
+        }
+        return sc + primes * 4;
+      };
+
       const stepBot = () => {
         if (state.winner !== null || state.turn !== 1) return;
         const moves = getLegalMoves(state, 1);
@@ -185,21 +203,36 @@ export function mountBackgammon(params: {
           endTurn();
           return;
         }
-        // Prefer bearing off, then hitting, then advancing
-        moves.sort((a, b) => {
-          const score = (m: BgMove) =>
-            (m.to === 24 ? 100 : 0) +
-            (m.to < 24 && state.points[m.to] === 1 ? 50 : 0) +
-            (m.from === -1 ? 30 : 0) +
-            m.die;
-          return score(b) - score(a);
-        });
-        state = applyBgMove(state, moves[0], 1);
+        if (params.difficulty === "easy") {
+          const pick = moves[Math.floor(Math.random() * moves.length)];
+          state = applyBgMove(state, pick, 1);
+        } else if (params.difficulty === "hard") {
+          let best = moves[0];
+          let bestSc = -Infinity;
+          for (const m of moves) {
+            const sc = scoreBotBoard(applyBgMove(state, m, 1));
+            if (sc > bestSc) {
+              bestSc = sc;
+              best = m;
+            }
+          }
+          state = applyBgMove(state, best, 1);
+        } else {
+          moves.sort((a, b) => {
+            const score = (m: BgMove) =>
+              (m.to === 24 ? 100 : 0) +
+              (m.to < 24 && state.points[m.to] === 1 ? 50 : 0) +
+              (m.from === -1 ? 30 : 0) +
+              m.die;
+            return score(b) - score(a);
+          });
+          state = applyBgMove(state, moves[0], 1);
+        }
         render();
         if (state.winner === null && state.dice.length > 0) {
-          window.setTimeout(stepBot, 380);
+          window.setTimeout(stepBot, 320);
         } else if (state.winner === null) {
-          window.setTimeout(endTurn, 350);
+          window.setTimeout(endTurn, 300);
         }
       };
 

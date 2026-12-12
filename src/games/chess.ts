@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode } from "../types";
 
 type Color = "w" | "b";
 type PieceType = "K" | "Q" | "R" | "B" | "N" | "P";
@@ -272,45 +272,125 @@ function getAllLegalMoves(s: ChessState, color: Color): Move[] {
   return legal;
 }
 
+const PST_PAWN = [
+  [0, 0, 0, 0, 0, 0, 0, 0],
+  [50, 50, 50, 50, 50, 50, 50, 50],
+  [10, 10, 20, 30, 30, 20, 10, 10],
+  [5, 5, 10, 28, 28, 10, 5, 5],
+  [0, 0, 0, 24, 24, 0, 0, 0],
+  [5, -5, -10, 0, 0, -10, -5, 5],
+  [5, 10, 10, -20, -20, 10, 10, 5],
+  [0, 0, 0, 0, 0, 0, 0, 0],
+];
+
+const PST_KNIGHT = [
+  [-50, -40, -30, -30, -30, -30, -40, -50],
+  [-40, -20, 0, 5, 5, 0, -20, -40],
+  [-30, 5, 12, 18, 18, 12, 5, -30],
+  [-30, 5, 18, 24, 24, 18, 5, -30],
+  [-30, 5, 18, 24, 24, 18, 5, -30],
+  [-30, 5, 12, 18, 18, 12, 5, -30],
+  [-40, -20, 0, 0, 0, 0, -20, -40],
+  [-50, -40, -30, -30, -30, -30, -40, -50],
+];
+
 function evaluateBoard(s: ChessState): number {
   let score = 0;
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const p = s.board[r][c];
       if (!p) continue;
-      const centerBonus = (3.5 - Math.abs(3.5 - r) + (3.5 - Math.abs(3.5 - c))) * 6;
-      const val = PIECE_VALUE[p.type] + centerBonus;
+      const pr = p.color === "w" ? r : 7 - r;
+      let bonus = (3.5 - Math.abs(3.5 - r) + (3.5 - Math.abs(3.5 - c))) * 5;
+      if (p.type === "P") bonus = PST_PAWN[pr][c];
+      else if (p.type === "N") bonus = PST_KNIGHT[pr][c];
+      else if (p.type === "B") bonus *= 1.4;
+      else if (p.type === "R" && pr === 1) bonus += 18;
+      else if (p.type === "K") bonus = pr === 7 ? (c <= 2 || c >= 6 ? 24 : -12) : -30;
+      const val = PIECE_VALUE[p.type] + bonus;
       score += p.color === "b" ? val : -val;
     }
   }
   return score;
 }
 
-function pickBotMove(s: ChessState): Move | null {
+function moveOrderScore(s: ChessState, m: Move): number {
+  const victim = s.board[m.tr][m.tc];
+  const attacker = s.board[m.fr][m.fc];
+  let sc = m.promote ? 900 : m.castle ? 80 : 0;
+  if (victim && attacker) {
+    sc += PIECE_VALUE[victim.type] * 10 - PIECE_VALUE[attacker.type];
+  }
+  return sc;
+}
+
+function alphaBeta(
+  s: ChessState,
+  depth: number,
+  alpha: number,
+  beta: number,
+  maximizing: boolean
+): number {
+  const color: Color = maximizing ? "b" : "w";
+  const moves = getAllLegalMoves(s, color);
+  if (moves.length === 0) {
+    if (isInCheck(s, color)) {
+      return maximizing ? -99999 - depth * 10 : 99999 + depth * 10;
+    }
+    return 0;
+  }
+  if (depth === 0) return evaluateBoard(s);
+
+  moves.sort((a, b) => moveOrderScore(s, b) - moveOrderScore(s, a));
+
+  if (maximizing) {
+    let best = -Infinity;
+    for (const m of moves) {
+      const val = alphaBeta(applyMove(s, m), depth - 1, alpha, beta, false);
+      if (val > best) best = val;
+      if (val > alpha) alpha = val;
+      if (beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const m of moves) {
+      const val = alphaBeta(applyMove(s, m), depth - 1, alpha, beta, true);
+      if (val < best) best = val;
+      if (val < beta) beta = val;
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+}
+
+function pickBotMove(s: ChessState, difficulty: BotDifficulty): Move | null {
   const moves = getAllLegalMoves(s, "b");
   if (moves.length === 0) return null;
 
+  if (difficulty === "easy") {
+    const captures = moves.filter((m) => s.board[m.tr][m.tc] !== null);
+    if (captures.length > 0 && Math.random() < 0.5) {
+      return captures[Math.floor(Math.random() * captures.length)];
+    }
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+
+  const depth = difficulty === "hard" ? 3 : 2;
+  moves.sort((a, b) => moveOrderScore(s, b) - moveOrderScore(s, a));
+
   let bestMove = moves[0];
   let bestScore = -Infinity;
+  let alpha = -Infinity;
 
   for (const m of moves) {
-    const after = applyMove(s, m);
-    const replies = getAllLegalMoves(after, "w");
-    let minReply = Infinity;
-    if (replies.length === 0) {
-      minReply = isInCheck(after, "w") ? 99999 : 0;
-    } else {
-      for (const rm of replies) {
-        const afterReply = applyMove(after, rm);
-        const val = evaluateBoard(afterReply);
-        if (val < minReply) minReply = val;
-      }
-    }
-    const jitter = (Math.random() - 0.5) * 8;
-    if (minReply + jitter > bestScore) {
-      bestScore = minReply + jitter;
+    const score = alphaBeta(applyMove(s, m), depth - 1, alpha, Infinity, false);
+    const jitter = difficulty === "hard" ? 0 : (Math.random() - 0.5) * 14;
+    if (score + jitter > bestScore) {
+      bestScore = score + jitter;
       bestMove = m;
     }
+    if (score > alpha) alpha = score;
   }
 
   return bestMove;
@@ -321,6 +401,7 @@ export function mountChess(params: {
   statusEl: HTMLElement;
   tr: Translations;
   mode: OpponentMode;
+  difficulty: BotDifficulty;
   mySeat: "host" | "guest";
   onSync: (state: ChessState) => void;
 }): { updateState: (state: ChessState) => void; reset: () => void } {
@@ -343,7 +424,7 @@ export function mountChess(params: {
 
     if (params.mode === "bot" && !state.winner && state.turn === "b") {
       window.setTimeout(() => {
-        const bm = pickBotMove(state);
+        const bm = pickBotMove(state, params.difficulty);
         if (!bm) return;
         const after = applyMove(state, bm);
         const oppLegal = getAllLegalMoves(after, after.turn);
