@@ -31,7 +31,30 @@ body {
   flex-direction: column;
   gap: 8px;
   padding: 11px;
-  height: 100%;
+  min-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+button,
+select,
+input {
+  touch-action: manipulation;
+}
+
+@media (max-width: 400px) {
+  #app {
+    padding: 8px;
+  }
+  .diff-pills {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .games-grid {
+    min-height: 165px;
+  }
+  .play-row {
+    flex-direction: column;
+  }
 }
 
 .header {

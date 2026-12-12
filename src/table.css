@@ -38,9 +38,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   border-bottom: 1px solid var(--gold-dim);
   padding-bottom: 8px;
+}
+
+button,
+select {
+  touch-action: manipulation;
 }
 
 .table-title-wrap {
@@ -697,4 +703,131 @@ body {
 .naval-cell.hit {
   background: #7f1d1d;
   color: #fde047;
+}
+
+@media (max-width: 680px) {
+  #table-app {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .table-header {
+    gap: 6px;
+  }
+
+  #game-title {
+    font-size: 14px;
+  }
+
+  .status-banner {
+    font-size: 11.5px;
+    padding: 4px 10px;
+  }
+
+  .table-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .board-root {
+    align-items: flex-start;
+    padding-top: 4px;
+  }
+
+  .chess-board {
+    grid-template-columns: repeat(8, calc((100vw - 28px) / 8));
+    grid-template-rows: repeat(8, calc((100vw - 28px) / 8));
+    border-width: 3px;
+  }
+
+  .chess-piece {
+    font-size: min(7.2vw, 32px);
+  }
+
+  .checker-disc {
+    width: 78%;
+    height: 78%;
+    font-size: 15px;
+  }
+
+  .c4-board {
+    grid-template-columns: repeat(7, calc((100vw - 66px) / 7));
+    grid-template-rows: repeat(6, calc((100vw - 66px) / 7));
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .c4-disc {
+    width: 82%;
+    height: 82%;
+  }
+
+  .gomoku-board {
+    grid-template-columns: repeat(11, calc((100vw - 26px) / 11));
+    grid-template-rows: repeat(11, calc((100vw - 26px) / 11));
+    border-width: 3px;
+  }
+
+  .gomoku-cell {
+    font-size: min(5vw, 20px);
+  }
+
+  .naval-grid {
+    grid-template-columns: repeat(8, min(calc((100vw - 36px) / 8), 36px));
+    grid-template-rows: repeat(8, min(calc((100vw - 36px) / 8), 36px));
+  }
+
+  .playing-card {
+    width: calc((100vw - 56px) / 7);
+    height: calc(((100vw - 56px) / 7) * 1.42);
+  }
+
+  .c-rank {
+    font-size: 12px;
+  }
+
+  .c-suit {
+    font-size: 14px;
+  }
+
+  .sol-slot {
+    width: calc((100vw - 56px) / 7);
+    height: calc(((100vw - 56px) / 7) * 1.42);
+  }
+
+  .sol-tableau {
+    gap: 4px;
+  }
+
+  .bg-board {
+    padding: 6px;
+  }
+
+  .bg-half {
+    height: 138px;
+    gap: 2px;
+  }
+
+  .bg-checker {
+    width: min(5.4vw, 22px);
+    height: min(5.4vw, 22px);
+    font-size: 9px;
+  }
+
+  .bg-midbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .dice-arena {
+    padding: 12px;
+    gap: 14px;
+  }
+
+  .die-btn {
+    width: min(14.5vw, 56px);
+    height: min(14.5vw, 56px);
+    font-size: min(9.5vw, 34px);
+  }
 }
