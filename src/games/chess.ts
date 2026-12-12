@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 type Color = "w" | "b";
 type PieceType = "K" | "Q" | "R" | "B" | "N" | "P";
@@ -368,15 +368,24 @@ function pickBotMove(s: ChessState, difficulty: BotDifficulty): Move | null {
   const moves = getAllLegalMoves(s, "b");
   if (moves.length === 0) return null;
 
-  if (difficulty === "easy") {
-    const captures = moves.filter((m) => s.board[m.tr][m.tc] !== null);
-    if (captures.length > 0 && Math.random() < 0.5) {
-      return captures[Math.floor(Math.random() * captures.length)];
-    }
-    return moves[Math.floor(Math.random() * moves.length)];
-  }
+  // Even Novice (easy) uses real alpha-beta search now (no random blunders!)
+  const depth =
+    difficulty === "easy"
+      ? 2
+      : difficulty === "medium"
+      ? 2
+      : difficulty === "sharp"
+      ? 3
+      : 3;
+  const jitterAmt =
+    difficulty === "easy"
+      ? 55
+      : difficulty === "medium"
+      ? 24
+      : difficulty === "sharp"
+      ? 9
+      : 0;
 
-  const depth = difficulty === "hard" ? 3 : 2;
   moves.sort((a, b) => moveOrderScore(s, b) - moveOrderScore(s, a));
 
   let bestMove = moves[0];
@@ -385,7 +394,7 @@ function pickBotMove(s: ChessState, difficulty: BotDifficulty): Move | null {
 
   for (const m of moves) {
     const score = alphaBeta(applyMove(s, m), depth - 1, alpha, Infinity, false);
-    const jitter = difficulty === "hard" ? 0 : (Math.random() - 0.5) * 14;
+    const jitter = jitterAmt > 0 ? (Math.random() - 0.5) * jitterAmt : 0;
     if (score + jitter > bestScore) {
       bestScore = score + jitter;
       bestMove = m;
@@ -402,12 +411,18 @@ export function mountChess(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: ChessState) => void;
-}): { updateState: (state: ChessState) => void; reset: () => void } {
+}): {
+  updateState: (state: ChessState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialChess();
   let selected: { r: number; c: number } | null = null;
-  const myColor: Color = params.mode === "bot" ? "w" : params.mySeat === "host" ? "w" : "b";
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myColor: Color = params.mode === "bot" ? "w" : params.mySeat === "guest" ? "b" : "w";
 
   const finalizeTurn = (next: ChessState) => {
     const legal = getAllLegalMoves(next, next.turn);
@@ -422,9 +437,9 @@ export function mountChess(params: {
     params.onSync(state);
     render();
 
-    if (params.mode === "bot" && !state.winner && state.turn === "b") {
+    if (!isSpectator && params.mode === "bot" && !state.winner && state.turn === "b") {
       window.setTimeout(() => {
-        const bm = pickBotMove(state, params.difficulty);
+        const bm = pickBotMove(state, currentDiff);
         if (!bm) return;
         const after = applyMove(state, bm);
         const oppLegal = getAllLegalMoves(after, after.turn);
@@ -436,6 +451,7 @@ export function mountChess(params: {
             : "draw";
         }
         state = after;
+        params.onSync(state);
         render();
       }, 360);
     }
@@ -463,7 +479,7 @@ export function mountChess(params: {
     }
 
     const legal =
-      !state.winner && state.turn === myColor
+      !isSpectator && !state.winner && state.turn === myColor
         ? getAllLegalMoves(state, myColor)
         : [];
     const highlights = selected
@@ -495,7 +511,7 @@ export function mountChess(params: {
         }
 
         cell.addEventListener("click", () => {
-          if (state.winner || state.turn !== myColor) return;
+          if (isSpectator || state.winner || state.turn !== myColor) return;
           if (targetMove) {
             selected = null;
             finalizeTurn(applyMove(state, targetMove));
@@ -524,6 +540,9 @@ export function mountChess(params: {
       state = next;
       selected = null;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       selected = null;

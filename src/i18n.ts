@@ -14,6 +14,10 @@ export interface Translations {
   games: Record<GameId, { name: string; desc: string }>;
   playBtn: string;
   inviteBtn: string;
+  activeMatchesTitle: string;
+  noActiveMatches: string;
+  watchBtn: string;
+  spectatorBadge: string;
   triggerSectionTitle: string;
   triggerClickAuto: string;
   triggerNoneSelected: string;
@@ -57,6 +61,7 @@ const RU: Translations = {
   difficulties: {
     easy: "Новичок",
     medium: "Трактирщик",
+    sharp: "Шуллер",
     hard: "Гроссмейстер",
   },
   games: {
@@ -72,6 +77,10 @@ const RU: Translations = {
   },
   playBtn: "Играть",
   inviteBtn: "Позвать всех за стол",
+  activeMatchesTitle: "Идущие партии (просмотр)",
+  noActiveMatches: "Сейчас никто не играет.",
+  watchBtn: "Смотреть",
+  spectatorBadge: "Зритель",
   triggerSectionTitle: "Триггер на объекте карты",
   triggerClickAuto: "Открывать при клике",
   triggerNoneSelected: "Выделите токен/стол на карте, чтобы привязать игру",
@@ -115,6 +124,7 @@ const EN: Translations = {
   difficulties: {
     easy: "Novice",
     medium: "Innkeeper",
+    sharp: "Cardsharp",
     hard: "Grandmaster",
   },
   games: {
@@ -130,6 +140,10 @@ const EN: Translations = {
   },
   playBtn: "Play",
   inviteBtn: "Invite Room to Table",
+  activeMatchesTitle: "Live Matches (Spectate)",
+  noActiveMatches: "No active matches right now.",
+  watchBtn: "Watch",
+  spectatorBadge: "Spectator",
   triggerSectionTitle: "Map Object Trigger",
   triggerClickAuto: "Auto-open on click",
   triggerNoneSelected: "Select a token/prop on the map to bind a game",

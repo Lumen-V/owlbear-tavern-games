@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 // 0 = water, 1 = ship, 2 = miss, 3 = hit
 export interface NavalState {
@@ -64,8 +64,8 @@ function pickBotTarget(grid: number[][], diff: BotDifficulty): [number, number] 
     }
   }
 
-  // Hunt adjacent to any wounded ship on medium/hard
-  if (diff !== "easy" && hits.length > 0) {
+  // Hunt adjacent to any wounded ship on ALL difficulties (Novice is smart too!)
+  if (hits.length > 0) {
     const candidates: Array<[number, number]> = [];
     for (const [hr, hc] of hits) {
       for (const [dr, dc] of [
@@ -88,8 +88,7 @@ function pickBotTarget(grid: number[][], diff: BotDifficulty): [number, number] 
       }
     }
     if (candidates.length > 0) {
-      // On hard, prefer line continuation if 2+ hits align!
-      if (diff === "hard") {
+      if (diff === "hard" || diff === "sharp") {
         const aligned = candidates.filter(([r, c]) => {
           const hasH =
             (c > 0 && grid[r][c - 1] === 3) || (c < SIZE - 1 && grid[r][c + 1] === 3);
@@ -111,8 +110,7 @@ function pickBotTarget(grid: number[][], diff: BotDifficulty): [number, number] 
     }
   }
 
-  // On hard, use checkerboard parity to find ships in half the shots!
-  if (diff === "hard") {
+  if (diff === "hard" || (diff === "sharp" && Math.random() < 0.75)) {
     const parity = unknowns.filter(([r, c]) => (r + c) % 2 === 0);
     if (parity.length > 0) {
       return parity[Math.floor(Math.random() * parity.length)];
@@ -128,11 +126,17 @@ export function mountNaval(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: NavalState) => void;
-}): { updateState: (state: NavalState) => void; reset: () => void } {
+}): {
+  updateState: (state: NavalState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialNaval();
-  const myIdx: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "host" ? 0 : 1;
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myIdx: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
   const oppIdx: 0 | 1 = myIdx === 0 ? 1 : 0;
 
   const fireAt = (targetGridIdx: 0 | 1, r: number, c: number, shooter: 0 | 1) => {
@@ -153,9 +157,9 @@ export function mountNaval(params: {
     params.onSync(state);
     render();
 
-    if (params.mode === "bot" && state.winner === null && state.turn === 1) {
+    if (!isSpectator && params.mode === "bot" && state.winner === null && state.turn === 1) {
       window.setTimeout(() => {
-        const [br, bc] = pickBotTarget(state.grids[0], params.difficulty);
+        const [br, bc] = pickBotTarget(state.grids[0], currentDiff);
         fireAt(0, br, bc, 1);
       }, 420);
     }
@@ -181,6 +185,7 @@ export function mountNaval(params: {
           btn.classList.add("ship");
         }
         btn.disabled =
+          isSpectator ||
           !isEnemy ||
           v === 2 ||
           v === 3 ||
@@ -241,6 +246,9 @@ export function mountNaval(params: {
     updateState(next) {
       state = next;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       state = createInitialNaval();

@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 type Color = "w" | "b";
 interface Piece {
@@ -184,13 +184,16 @@ function alphaBeta(
 function pickBotMove(s: CheckersState, diff: BotDifficulty): Move | null {
   const moves = getMoves(s, "b");
   if (moves.length === 0) return null;
-  if (diff === "easy") return moves[Math.floor(Math.random() * moves.length)];
 
-  const depth = diff === "hard" ? 4 : 2;
+  const depth = diff === "easy" ? 2 : diff === "medium" ? 3 : diff === "sharp" ? 4 : 5;
+  const jitterAmt = diff === "easy" ? 35 : diff === "medium" ? 15 : diff === "sharp" ? 6 : 0;
+
   let best = moves[0];
   let bestScore = -Infinity;
   for (const m of moves) {
-    const sc = alphaBeta(applyMove(s, m), depth - 1, -Infinity, Infinity);
+    const sc =
+      alphaBeta(applyMove(s, m), depth - 1, -Infinity, Infinity) +
+      (jitterAmt > 0 ? (Math.random() - 0.5) * jitterAmt : 0);
     if (sc > bestScore) {
       bestScore = sc;
       best = m;
@@ -205,19 +208,26 @@ export function mountCheckers(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: CheckersState) => void;
-}): { updateState: (state: CheckersState) => void; reset: () => void } {
+}): {
+  updateState: (state: CheckersState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialCheckers();
   let selected: { r: number; c: number } | null = null;
-  const myColor: Color = params.mode === "bot" ? "w" : params.mySeat === "host" ? "w" : "b";
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myColor: Color = params.mode === "bot" ? "w" : params.mySeat === "guest" ? "b" : "w";
 
   const maybeBot = () => {
-    if (params.mode !== "bot" || state.winner || state.turn !== "b") return;
+    if (isSpectator || params.mode !== "bot" || state.winner || state.turn !== "b") return;
     window.setTimeout(() => {
-      const bm = pickBotMove(state, params.difficulty);
+      const bm = pickBotMove(state, currentDiff);
       if (!bm) return;
       state = applyMove(state, bm);
+      params.onSync(state);
       render();
       maybeBot();
     }, 320);
@@ -241,7 +251,10 @@ export function mountCheckers(params: {
           : tr.opponentTurn;
     }
 
-    const legal = !state.winner && state.turn === myColor ? getMoves(state, myColor) : [];
+    const legal =
+      !isSpectator && !state.winner && state.turn === myColor
+        ? getMoves(state, myColor)
+        : [];
     const highlights = selected
       ? legal.filter((m) => m.fr === selected!.r && m.fc === selected!.c)
       : [];
@@ -269,7 +282,7 @@ export function mountCheckers(params: {
         }
 
         cell.addEventListener("click", () => {
-          if (state.winner || state.turn !== myColor) return;
+          if (isSpectator || state.winner || state.turn !== myColor) return;
           if (mv) {
             selected = null;
             state = applyMove(state, mv);
@@ -301,6 +314,9 @@ export function mountCheckers(params: {
       state = next;
       selected = null;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       selected = null;

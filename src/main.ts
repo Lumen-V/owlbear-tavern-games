@@ -8,13 +8,17 @@ import {
   TRANSLATIONS,
 } from "./i18n";
 import {
+  ActiveMatchInfo,
   BotDifficulty,
   CHANNEL_INVITE,
+  CHANNEL_MATCH_CLOSE,
+  CHANNEL_MATCH_UPDATE,
   EXTENSION_ID,
   GameId,
   MODAL_ID,
   ObjectTriggerConfig,
   OpponentMode,
+  SeatRole,
   TRIGGER_META_KEY,
 } from "./types";
 
@@ -28,6 +32,8 @@ const diffPills = document.getElementById("diff-pills") as HTMLDivElement;
 const gamesGrid = document.getElementById("games-grid") as HTMLDivElement;
 const playBtn = document.getElementById("play-btn") as HTMLButtonElement;
 const inviteBtn = document.getElementById("invite-btn") as HTMLButtonElement;
+const matchesTitle = document.getElementById("matches-title") as HTMLSpanElement;
+const matchesList = document.getElementById("matches-list") as HTMLDivElement;
 const triggerTitle = document.getElementById("trigger-title") as HTMLSpanElement;
 const triggerAutoCheckbox = document.getElementById("trigger-auto") as HTMLInputElement;
 const triggerAutoText = document.getElementById("trigger-auto-text") as HTMLSpanElement;
@@ -42,6 +48,7 @@ let selectedDiff: BotDifficulty = "hard";
 let currentSelectedItem: Item | null = null;
 let lastAutoTriggeredId: string | null = null;
 let lastAutoTriggeredAt = 0;
+const activeMatches = new Map<string, ActiveMatchInfo>();
 
 function t() {
   return TRANSLATIONS[currentLang];
@@ -63,6 +70,7 @@ function applyLanguage(): void {
   langBtn.textContent = currentLang === "ru" ? "EN" : "RU";
   playBtn.textContent = tr.playBtn;
   inviteBtn.textContent = tr.inviteBtn;
+  matchesTitle.textContent = tr.activeMatchesTitle;
   triggerTitle.textContent = tr.triggerSectionTitle;
   triggerAutoText.textContent = tr.triggerClickAuto;
   bindBtn.textContent = tr.triggerBindBtn;
@@ -87,6 +95,53 @@ function applyLanguage(): void {
   });
 
   updateTriggerStatus();
+  renderActiveMatches();
+}
+
+function renderActiveMatches(): void {
+  const tr = t();
+  matchesList.innerHTML = "";
+  const now = Date.now();
+  for (const [k, m] of activeMatches.entries()) {
+    if (now - m.updatedAt > 10 * 60 * 1000) activeMatches.delete(k);
+  }
+
+  if (activeMatches.size === 0) {
+    const empty = document.createElement("div");
+    empty.className = "trigger-status";
+    empty.textContent = tr.noActiveMatches;
+    matchesList.appendChild(empty);
+    return;
+  }
+
+  for (const match of activeMatches.values()) {
+    const row = document.createElement("div");
+    row.className = "match-row";
+
+    const info = document.createElement("span");
+    info.className = "match-info";
+    const gameName = tr.games[match.game]?.name ?? match.game;
+    const diffLabel =
+      match.mode === "bot" ? ` (${tr.difficulties[match.difficulty]})` : " (PvP)";
+    info.textContent = `${match.hostName}: ${gameName}${diffLabel}`;
+
+    const watchBtn = document.createElement("button");
+    watchBtn.type = "button";
+    watchBtn.className = "oak-btn";
+    watchBtn.textContent = tr.watchBtn;
+    watchBtn.addEventListener("click", () => {
+      openGameModal(
+        match.game,
+        match.mode,
+        match.roomKey,
+        "spectator",
+        match.difficulty
+      );
+    });
+
+    row.append(info, watchBtn);
+    matchesList.appendChild(row);
+  }
 }
 
 function updateTriggerStatus(): void {
@@ -119,7 +174,7 @@ function openGameModal(
   game: GameId,
   mode: OpponentMode,
   roomKey: string,
-  seat: "host" | "guest" = "host",
+  seat: SeatRole = "host",
   difficulty: BotDifficulty = selectedDiff
 ): void {
   const tableUrl = new URL("table.html", window.location.href);
@@ -327,6 +382,22 @@ async function init(): Promise<void> {
       const data = event.data as { game: GameId; roomKey: string };
       if (data?.game && data?.roomKey) {
         openGameModal(data.game, "pvp", data.roomKey, "guest");
+      }
+    });
+
+    OBR.broadcast.onMessage(CHANNEL_MATCH_UPDATE, (event) => {
+      const info = event.data as ActiveMatchInfo;
+      if (info?.roomKey) {
+        activeMatches.set(info.roomKey, info);
+        renderActiveMatches();
+      }
+    });
+
+    OBR.broadcast.onMessage(CHANNEL_MATCH_CLOSE, (event) => {
+      const data = event.data as { roomKey?: string };
+      if (data?.roomKey) {
+        activeMatches.delete(data.roomKey);
+        renderActiveMatches();
       }
     });
 

@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 type Suit = "♠" | "♥" | "♦" | "♣";
 interface Card {
@@ -95,11 +95,17 @@ export function mountDurak(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: DurakState) => void;
-}): { updateState: (state: DurakState) => void; reset: () => void } {
+}): {
+  updateState: (state: DurakState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialDurak();
-  const mySeatIdx: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "host" ? 0 : 1;
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const mySeatIdx: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
   const oppIdx: 0 | 1 = mySeatIdx === 0 ? 1 : 0;
 
   const refillHands = (s: DurakState) => {
@@ -138,7 +144,7 @@ export function mountDurak(params: {
   };
 
   const maybeBotAct = () => {
-    if (params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
+    if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
     window.setTimeout(() => {
       if (state.winner !== null || state.turn !== 1) return;
       const botHand = sortHand(state.hands[1], state.trumpSuit);
@@ -147,16 +153,16 @@ export function mountDurak(params: {
         // Bot is attacking
         if (state.table.length === 0) {
           let card = botHand[0];
-          if (params.difficulty === "hard") {
-            // Prefer attacking with paired non-trumps so we can throw-in!
+          if (currentDiff === "hard" || currentDiff === "sharp") {
             const nonTrumps = botHand.filter((c) => c.suit !== state.trumpSuit);
             const pool = nonTrumps.length > 0 ? nonTrumps : botHand;
             const paired = pool.find(
               (c) => pool.filter((o) => o.rank === c.rank).length >= 2
             );
             card = paired ?? pool[0];
-          } else if (params.difficulty === "easy") {
-            card = botHand[Math.floor(Math.random() * botHand.length)];
+          } else {
+            const nonTrumps = botHand.filter((c) => c.suit !== state.trumpSuit);
+            card = nonTrumps[0] ?? botHand[0];
           }
           if (!card) return;
           state.hands[1] = state.hands[1].filter((c) => c !== card);
@@ -165,7 +171,7 @@ export function mountDurak(params: {
         } else {
           const ranks = tableRanks(state.table);
           const allowTrumpThrow =
-            params.difficulty === "hard" &&
+            (currentDiff === "hard" || currentDiff === "sharp") &&
             state.deck.length === 0 &&
             state.hands[0].length <= 3;
           const extra = botHand.find(
@@ -199,7 +205,7 @@ export function mountDurak(params: {
           const beater = beaters[0];
           // Hard bot strategically takes early if forced to burn an Ace/King trump
           const saveHighTrump =
-            params.difficulty === "hard" &&
+            (currentDiff === "hard" || (currentDiff === "sharp" && Math.random() < 0.7)) &&
             state.deck.length > 6 &&
             beater &&
             beater.suit === state.trumpSuit &&
@@ -294,7 +300,7 @@ export function mountDurak(params: {
     // Action buttons
     const actionsEl = document.createElement("div");
     actionsEl.className = "durak-actions";
-    const isMyTurn = state.winner === null && state.turn === mySeatIdx;
+    const isMyTurn = !isSpectator && state.winner === null && state.turn === mySeatIdx;
     const amAttacker = state.attacker === mySeatIdx;
     const allBeaten = state.table.length > 0 && state.table.every((p) => p.defense !== null);
 
@@ -365,6 +371,9 @@ export function mountDurak(params: {
     updateState(next) {
       state = next;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       state = createInitialDurak();

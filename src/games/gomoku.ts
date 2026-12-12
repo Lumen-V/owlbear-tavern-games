@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 export interface GomokuState {
   board: number[][]; // 11x11: 0 = empty, 1 = player 0 (☉), 2 = player 1 / bot (☾)
@@ -84,17 +84,19 @@ function pickBotMove(board: number[][], diff: BotDifficulty): [number, number] {
     }
   }
   if (empty.length === SIZE * SIZE) return [Math.floor(SIZE / 2), Math.floor(SIZE / 2)];
-  if (diff === "easy") return empty[Math.floor(Math.random() * empty.length)];
 
   let best = empty[0];
   let bestScore = -Infinity;
-  const defWeight = diff === "hard" ? 1.15 : 0.85;
+  const defWeight =
+    diff === "easy" ? 0.85 : diff === "medium" ? 0.98 : diff === "sharp" ? 1.08 : 1.18;
+  const jitterMax =
+    diff === "easy" ? 300 : diff === "medium" ? 110 : diff === "sharp" ? 30 : 0;
 
   for (const [r, c] of empty) {
     const attack = evaluateCell(board, r, c, 2);
     const defend = evaluateCell(board, r, c, 1) * defWeight;
     const center = (SIZE - Math.abs(r - SIZE / 2) - Math.abs(c - SIZE / 2)) * 2;
-    const jitter = diff === "hard" ? 0 : Math.random() * 60;
+    const jitter = jitterMax > 0 ? Math.random() * jitterMax : 0;
     const score = attack + defend + center + jitter;
     if (score > bestScore) {
       bestScore = score;
@@ -110,11 +112,17 @@ export function mountGomoku(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: GomokuState) => void;
-}): { updateState: (state: GomokuState) => void; reset: () => void } {
+}): {
+  updateState: (state: GomokuState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialGomoku();
-  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "host" ? 0 : 1;
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
 
   const placeAt = (r: number, c: number, player: 0 | 1) => {
     if (state.board[r][c] !== 0 || state.winner !== null) return;
@@ -129,9 +137,9 @@ export function mountGomoku(params: {
     params.onSync(state);
     render();
 
-    if (params.mode === "bot" && state.winner === null && state.turn === 1) {
+    if (!isSpectator && params.mode === "bot" && state.winner === null && state.turn === 1) {
       window.setTimeout(() => {
-        const [br, bc] = pickBotMove(state.board, params.difficulty);
+        const [br, bc] = pickBotMove(state.board, currentDiff);
         placeAt(br, bc, 1);
       }, 280);
     }
@@ -171,8 +179,9 @@ export function mountGomoku(params: {
           btn.textContent = "☾";
           btn.classList.add("p2");
         }
-        btn.disabled = val !== 0 || state.winner !== null || state.turn !== myTurn;
+        btn.disabled = isSpectator || val !== 0 || state.winner !== null || state.turn !== myTurn;
         btn.addEventListener("click", () => {
+          if (isSpectator) return;
           placeAt(r, c, myTurn);
         });
         boardEl.appendChild(btn);
@@ -189,6 +198,9 @@ export function mountGomoku(params: {
     updateState(next) {
       state = next;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       state = createInitialGomoku();

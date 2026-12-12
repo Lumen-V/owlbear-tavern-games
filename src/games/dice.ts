@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 export interface DiceState {
   scores: [number, number];
@@ -57,13 +57,19 @@ export function mountDice(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: DiceState) => void;
-}): { updateState: (state: DiceState) => void; reset: () => void } {
+}): {
+  updateState: (state: DiceState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialDice();
   let rolledThisStep = false;
   let picked = new Set<number>();
-  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "host" ? 0 : 1;
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
 
   const nextTurn = (s: DiceState): DiceState => {
     rolledThisStep = false;
@@ -79,11 +85,17 @@ export function mountDice(params: {
   };
 
   const runBotTurn = () => {
-    if (params.mode !== "bot" || state.turn !== 1 || state.winner !== null) return;
+    if (isSpectator || params.mode !== "bot" || state.turn !== 1 || state.winner !== null) return;
     let pot = 0;
     let diceLeft = 5;
     const bankThreshold =
-      params.difficulty === "easy" ? 200 : params.difficulty === "medium" ? 350 : 450;
+      currentDiff === "easy"
+        ? 300
+        : currentDiff === "medium"
+        ? 350
+        : currentDiff === "sharp"
+        ? 400
+        : 450;
 
     const step = () => {
       if (state.winner !== null || state.turn !== 1) return;
@@ -91,9 +103,11 @@ export function mountDice(params: {
       const pts = scoreSelection(rolled);
       if (pts === 0) {
         state = { ...state, dice: rolled, turnScore: 0, busted: true };
+        params.onSync(state);
         render();
         window.setTimeout(() => {
           state = nextTurn(state);
+          params.onSync(state);
           render();
         }, 850);
         return;
@@ -103,13 +117,14 @@ export function mountDice(params: {
       const newTotal = state.scores[1] + pot;
       const behind = state.scores[0] - state.scores[1];
       const keepGoing =
-        params.difficulty === "hard" &&
+        (currentDiff === "hard" || currentDiff === "sharp") &&
         newTotal < TARGET_SCORE &&
         (pot < bankThreshold || (behind > 300 && diceLeft >= 3));
 
       if (keepGoing && diceLeft >= 4) {
         diceLeft = 3;
         state = { ...state, dice: rolled, turnScore: pot, busted: false };
+        params.onSync(state);
         render();
         window.setTimeout(step, 620);
         return;
@@ -122,10 +137,12 @@ export function mountDice(params: {
         scores: [state.scores[0], newTotal],
         winner: newTotal >= TARGET_SCORE ? 1 : null,
       };
+      params.onSync(state);
       render();
       if (state.winner === null) {
         window.setTimeout(() => {
           state = nextTurn(state);
+          params.onSync(state);
           render();
         }, 850);
       }
@@ -177,7 +194,7 @@ export function mountDice(params: {
       btn.className = "die-btn";
       if (picked.has(idx)) btn.classList.add("picked");
       btn.textContent = DIE_FACES[val] || String(val);
-      btn.disabled = !rolledThisStep || state.turn !== myTurn || state.winner !== null;
+      btn.disabled = isSpectator || !rolledThisStep || state.turn !== myTurn || state.winner !== null;
       btn.addEventListener("click", () => {
         if (picked.has(idx)) picked.delete(idx);
         else picked.add(idx);
@@ -196,6 +213,7 @@ export function mountDice(params: {
     const pickedVals = Array.from(picked).map((i) => state.dice[i]);
     const pickedPts = scoreSelection(pickedVals);
     rollBtn.disabled =
+      isSpectator ||
       state.winner !== null ||
       state.turn !== myTurn ||
       (rolledThisStep && pickedPts === 0);
@@ -236,6 +254,7 @@ export function mountDice(params: {
     bankBtn.textContent = tr.bankPoints;
     const totalToBank = state.turnScore + pickedPts;
     bankBtn.disabled =
+      isSpectator ||
       state.winner !== null ||
       state.turn !== myTurn ||
       !rolledThisStep ||
@@ -271,6 +290,9 @@ export function mountDice(params: {
       rolledThisStep = false;
       picked.clear();
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       rolledThisStep = false;

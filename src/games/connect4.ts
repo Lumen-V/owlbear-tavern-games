@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 export interface Connect4State {
   board: number[][]; // 6 rows x 7 cols: 0 = empty, 1 = player 0 (gold), 2 = player 1 / bot (crimson)
@@ -143,9 +143,9 @@ function minimax(
 
 function pickBotCol(board: number[][], diff: BotDifficulty): number {
   const cols = getValidCols(board);
-  if (diff === "easy") return cols[Math.floor(Math.random() * cols.length)];
+  const depth = diff === "easy" ? 3 : diff === "medium" ? 4 : diff === "sharp" ? 5 : 6;
+  const jitterAmt = diff === "easy" ? 45 : diff === "medium" ? 18 : diff === "sharp" ? 8 : 0;
 
-  const depth = diff === "hard" ? 6 : 3;
   const copy = board.map((row) => [...row]);
   let bestCol = cols[0];
   let bestScore = -Infinity;
@@ -153,7 +153,9 @@ function pickBotCol(board: number[][], diff: BotDifficulty): number {
   for (const c of cols) {
     const r = getDropRow(copy, c);
     copy[r][c] = 2;
-    const sc = minimax(copy, depth - 1, -Infinity, Infinity, false);
+    const sc =
+      minimax(copy, depth - 1, -Infinity, Infinity, false) +
+      (jitterAmt > 0 ? (Math.random() - 0.5) * jitterAmt : 0);
     copy[r][c] = 0;
     if (sc > bestScore) {
       bestScore = sc;
@@ -169,11 +171,17 @@ export function mountConnect4(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: Connect4State) => void;
-}): { updateState: (state: Connect4State) => void; reset: () => void } {
+}): {
+  updateState: (state: Connect4State) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialConnect4();
-  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "host" ? 0 : 1;
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
 
   const dropInCol = (col: number, player: 0 | 1) => {
     const r = getDropRow(state.board, col);
@@ -189,9 +197,9 @@ export function mountConnect4(params: {
     params.onSync(state);
     render();
 
-    if (params.mode === "bot" && state.winner === null && state.turn === 1) {
+    if (!isSpectator && params.mode === "bot" && state.winner === null && state.turn === 1) {
       window.setTimeout(() => {
-        const bc = pickBotCol(state.board, params.difficulty);
+        const bc = pickBotCol(state.board, currentDiff);
         dropInCol(bc, 1);
       }, 300);
     }
@@ -228,9 +236,9 @@ export function mountConnect4(params: {
         const disc = document.createElement("span");
         disc.className = `c4-disc ${val === 1 ? "gold" : val === 2 ? "crimson" : "empty"}`;
         cell.appendChild(disc);
-        cell.disabled = state.winner !== null || state.turn !== myTurn;
+        cell.disabled = isSpectator || state.winner !== null || state.turn !== myTurn;
         cell.addEventListener("click", () => {
-          if (state.winner !== null || state.turn !== myTurn) return;
+          if (isSpectator || state.winner !== null || state.turn !== myTurn) return;
           dropInCol(c, myTurn);
         });
         boardEl.appendChild(cell);
@@ -247,6 +255,9 @@ export function mountConnect4(params: {
     updateState(next) {
       state = next;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       state = createInitialConnect4();

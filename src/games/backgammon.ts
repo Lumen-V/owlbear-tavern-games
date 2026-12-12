@@ -1,5 +1,5 @@
 import { Translations } from "../i18n";
-import { BotDifficulty, OpponentMode } from "../types";
+import { BotDifficulty, OpponentMode, SeatRole } from "../types";
 
 // points[0..23]: positive = Player 0 (White/Ivory, moves 0 -> 23 -> off),
 // negative = Player 1 (Black/Ebony, moves 23 -> 0 -> off)
@@ -154,12 +154,18 @@ export function mountBackgammon(params: {
   tr: Translations;
   mode: OpponentMode;
   difficulty: BotDifficulty;
-  mySeat: "host" | "guest";
+  mySeat: SeatRole;
   onSync: (state: BackgammonState) => void;
-}): { updateState: (state: BackgammonState) => void; reset: () => void } {
+}): {
+  updateState: (state: BackgammonState) => void;
+  setDifficulty: (diff: BotDifficulty) => void;
+  reset: () => void;
+} {
   let state = createInitialBackgammon();
   let selectedFrom: number | null = null;
-  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "host" ? 0 : 1;
+  let currentDiff: BotDifficulty = params.difficulty;
+  const isSpectator = params.mySeat === "spectator";
+  const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
 
   const endTurn = () => {
     selectedFrom = null;
@@ -172,7 +178,7 @@ export function mountBackgammon(params: {
   };
 
   const maybeBotPlay = () => {
-    if (params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
+    if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
     window.setTimeout(() => {
       if (state.winner !== null || state.turn !== 1) return;
       state.dice = roll2d6();
@@ -203,14 +209,14 @@ export function mountBackgammon(params: {
           endTurn();
           return;
         }
-        if (params.difficulty === "easy") {
-          const pick = moves[Math.floor(Math.random() * moves.length)];
-          state = applyBgMove(state, pick, 1);
-        } else if (params.difficulty === "hard") {
+        if (currentDiff === "hard" || currentDiff === "sharp") {
+          const jitter = currentDiff === "sharp" ? 18 : 0;
           let best = moves[0];
           let bestSc = -Infinity;
           for (const m of moves) {
-            const sc = scoreBotBoard(applyBgMove(state, m, 1));
+            const sc =
+              scoreBotBoard(applyBgMove(state, m, 1)) +
+              (jitter > 0 ? (Math.random() - 0.5) * jitter : 0);
             if (sc > bestSc) {
               bestSc = sc;
               best = m;
@@ -218,16 +224,19 @@ export function mountBackgammon(params: {
           }
           state = applyBgMove(state, best, 1);
         } else {
+          const jitter = currentDiff === "easy" ? 28 : 10;
           moves.sort((a, b) => {
             const score = (m: BgMove) =>
               (m.to === 24 ? 100 : 0) +
-              (m.to < 24 && state.points[m.to] === 1 ? 50 : 0) +
-              (m.from === -1 ? 30 : 0) +
-              m.die;
+              (m.to < 24 && state.points[m.to] === 1 ? 55 : 0) +
+              (m.from === -1 ? 35 : 0) +
+              m.die +
+              (Math.random() - 0.5) * jitter;
             return score(b) - score(a);
           });
           state = applyBgMove(state, moves[0], 1);
         }
+        params.onSync(state);
         render();
         if (state.winner === null && state.dice.length > 0) {
           window.setTimeout(stepBot, 320);
@@ -258,7 +267,7 @@ export function mountBackgammon(params: {
           : tr.opponentTurn;
     }
 
-    const isMyTurn = state.winner === null && state.turn === myTurn;
+    const isMyTurn = !isSpectator && state.winner === null && state.turn === myTurn;
     const legal = isMyTurn && state.rolled ? getLegalMoves(state, myTurn) : [];
     const activeMoves =
       selectedFrom !== null ? legal.filter((m) => m.from === selectedFrom) : [];
@@ -388,6 +397,9 @@ export function mountBackgammon(params: {
       state = next;
       selectedFrom = null;
       render();
+    },
+    setDifficulty(diff) {
+      currentDiff = diff;
     },
     reset() {
       selectedFrom = null;
