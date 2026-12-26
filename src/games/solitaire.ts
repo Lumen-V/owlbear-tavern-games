@@ -16,6 +16,12 @@ export interface SolitaireState {
 }
 
 const SUITS: Suit[] = ["♠", "♥", "♦", "♣"];
+const SUIT_TEXT: Record<Suit, string> = {
+  "♠": "\u2660\uFE0E",
+  "♥": "\u2665\uFE0E",
+  "♦": "\u2666\uFE0E",
+  "♣": "\u2663\uFE0E",
+};
 const RANK_LABELS = ["", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 
 function isRed(suit: Suit): boolean {
@@ -97,9 +103,17 @@ export function mountSolitaire(params: {
       isRed(card.suit) ? "red" : "black"
     } ${isSelected ? "selected" : ""}`;
     if (card.faceUp) {
-      el.innerHTML = `<span class="c-rank">${RANK_LABELS[card.rank]}</span><span class="c-suit">${card.suit}</span>`;
+      const rankSpan = document.createElement("span");
+      rankSpan.className = "c-rank";
+      rankSpan.textContent = RANK_LABELS[card.rank];
+      const suitSpan = document.createElement("span");
+      suitSpan.className = "c-suit";
+      suitSpan.textContent = SUIT_TEXT[card.suit];
+      el.append(rankSpan, suitSpan);
     } else {
-      el.innerHTML = `<span class="c-back"></span>`;
+      const back = document.createElement("span");
+      back.className = "c-back";
+      el.appendChild(back);
     }
     return el;
   };
@@ -121,8 +135,10 @@ export function mountSolitaire(params: {
     const stockBtn = document.createElement("button");
     stockBtn.type = "button";
     stockBtn.className = "sol-slot";
-    stockBtn.textContent = state.stock.length > 0 ? `${state.stock.length}` : "↺";
+    stockBtn.disabled = state.won;
+    stockBtn.textContent = state.stock.length > 0 ? `${state.stock.length}` : "\u21BA\uFE0E";
     stockBtn.addEventListener("click", () => {
+      if (state.won) return;
       selected = null;
       if (state.stock.length > 0) {
         const c = state.stock.pop()!;
@@ -141,6 +157,7 @@ export function mountSolitaire(params: {
       const top = state.waste[state.waste.length - 1];
       const cardEl = renderCardEl(top, selected?.source === "waste");
       cardEl.addEventListener("click", () => {
+        if (state.won) return;
         if (selected?.source === "waste") {
           const fIdx = tryMoveToFoundation(top);
           if (fIdx !== -1) {
@@ -173,7 +190,7 @@ export function mountSolitaire(params: {
         slot.textContent = "A";
       }
       slot.addEventListener("click", () => {
-        if (!selected) return;
+        if (state.won || !selected) return;
         let moving: Card | undefined;
         if (selected.source === "waste") {
           moving = state.waste[state.waste.length - 1];
@@ -210,13 +227,14 @@ export function mountSolitaire(params: {
     state.tableau.forEach((col, colIdx) => {
       const colEl = document.createElement("div");
       colEl.className = "sol-col";
+      colEl.style.minHeight = `${Math.max(300, Math.max(0, col.length - 1) * 20 + 100)}px`;
 
       if (col.length === 0) {
         const empty = document.createElement("div");
         empty.className = "sol-slot";
         empty.textContent = "K";
         empty.addEventListener("click", () => {
-          if (!selected) return;
+          if (state.won || !selected) return;
           if (selected.source === "waste") {
             const card = state.waste[state.waste.length - 1];
             if (card && canPlaceOnTableau(card, colIdx)) {
@@ -247,7 +265,7 @@ export function mountSolitaire(params: {
           const cardEl = renderCardEl(card, isSel);
           cardEl.style.top = `${cardIdx * 20}px`;
           cardEl.addEventListener("click", () => {
-            if (!card.faceUp) return;
+            if (state.won || !card.faceUp) return;
             if (!selected) {
               selected = { source: "tableau", col: colIdx, index: cardIdx };
               render();

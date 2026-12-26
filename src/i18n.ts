@@ -17,7 +17,16 @@ export interface Translations {
   activeMatchesTitle: string;
   noActiveMatches: string;
   watchBtn: string;
+  joinBtn: string;
   spectatorBadge: string;
+  invitePrompt: (host: string, game: string) => string;
+  acceptBtn: string;
+  declineBtn: string;
+  changeDiffTitle: string;
+  youLabel: string;
+  hostLabel: string;
+  guestLabel: string;
+  botLabel: string;
   triggerSectionTitle: string;
   triggerClickAuto: string;
   triggerNoneSelected: string;
@@ -80,7 +89,16 @@ const RU: Translations = {
   activeMatchesTitle: "Идущие партии (просмотр)",
   noActiveMatches: "Сейчас никто не играет.",
   watchBtn: "Смотреть",
+  joinBtn: "Войти игроком",
   spectatorBadge: "Зритель",
+  invitePrompt: (host, game) => `${host} зовёт за стол: ${game}`,
+  acceptBtn: "Принять",
+  declineBtn: "Отклонить",
+  changeDiffTitle: "Сменить сложность бота",
+  youLabel: "Вы",
+  hostLabel: "Хост",
+  guestLabel: "Гость",
+  botLabel: "Бот",
   triggerSectionTitle: "Триггер на объекте карты",
   triggerClickAuto: "Открывать при клике",
   triggerNoneSelected: "Выделите токен/стол на карте, чтобы привязать игру",
@@ -143,7 +161,16 @@ const EN: Translations = {
   activeMatchesTitle: "Live Matches (Spectate)",
   noActiveMatches: "No active matches right now.",
   watchBtn: "Watch",
+  joinBtn: "Join as Opponent",
   spectatorBadge: "Spectator",
+  invitePrompt: (host, game) => `${host} invited you to play ${game}`,
+  acceptBtn: "Accept",
+  declineBtn: "Decline",
+  changeDiffTitle: "Change Bot Difficulty",
+  youLabel: "You",
+  hostLabel: "Host",
+  guestLabel: "Guest",
+  botLabel: "Bot",
   triggerSectionTitle: "Map Object Trigger",
   triggerClickAuto: "Auto-open on click",
   triggerNoneSelected: "Select a token/prop on the map to bind a game",

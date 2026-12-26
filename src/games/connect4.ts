@@ -165,6 +165,21 @@ function pickBotCol(board: number[][], diff: BotDifficulty): number {
   return bestCol;
 }
 
+function isValidConnect4State(s: unknown): s is Connect4State {
+  if (!s || typeof s !== "object") return false;
+  const x = s as Record<string, unknown>;
+  if (!Array.isArray(x.board) || x.board.length !== ROWS) return false;
+  for (const row of x.board) {
+    if (!Array.isArray(row) || row.length !== COLS) return false;
+    if (!row.every((v) => v === 0 || v === 1 || v === 2)) return false;
+  }
+  if (x.turn !== 0 && x.turn !== 1) return false;
+  if (x.winner !== null && x.winner !== 0 && x.winner !== 1 && x.winner !== "draw") {
+    return false;
+  }
+  return true;
+}
+
 export function mountConnect4(params: {
   container: HTMLElement;
   statusEl: HTMLElement;
@@ -174,14 +189,31 @@ export function mountConnect4(params: {
   mySeat: SeatRole;
   onSync: (state: Connect4State) => void;
 }): {
+  getState: () => Connect4State;
   updateState: (state: Connect4State) => void;
   setDifficulty: (diff: BotDifficulty) => void;
   reset: () => void;
 } {
   let state = createInitialConnect4();
   let currentDiff: BotDifficulty = params.difficulty;
+  let pendingTimer: number | null = null;
   const isSpectator = params.mySeat === "spectator";
   const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
+
+  const clearTimer = () => {
+    if (pendingTimer !== null) {
+      window.clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  };
+
+  const schedule = (fn: () => void, ms: number) => {
+    clearTimer();
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      fn();
+    }, ms);
+  };
 
   const dropInCol = (col: number, player: 0 | 1) => {
     const r = getDropRow(state.board, col);
@@ -198,7 +230,8 @@ export function mountConnect4(params: {
     render();
 
     if (!isSpectator && params.mode === "bot" && state.winner === null && state.turn === 1) {
-      window.setTimeout(() => {
+      schedule(() => {
+        if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
         const bc = pickBotCol(state.board, currentDiff);
         dropInCol(bc, 1);
       }, 300);
@@ -252,7 +285,10 @@ export function mountConnect4(params: {
   render();
 
   return {
+    getState: () => state,
     updateState(next) {
+      if (!isValidConnect4State(next)) return;
+      clearTimer();
       state = next;
       render();
     },
@@ -260,6 +296,7 @@ export function mountConnect4(params: {
       currentDiff = diff;
     },
     reset() {
+      clearTimer();
       state = createInitialConnect4();
       params.onSync(state);
       render();

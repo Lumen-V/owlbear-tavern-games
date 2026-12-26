@@ -281,6 +281,34 @@ input {
   cursor: pointer;
 }
 
+.invite-banner {
+  background: linear-gradient(135deg, #3a2617 0%, #241810 100%);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.invite-text {
+  font-size: 11.5px;
+  color: var(--parchment);
+  font-weight: 700;
+}
+
+.invite-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.invite-actions .wax-btn,
+.invite-actions .oak-btn {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
 .matches-card {
   background: var(--oak-mid);
   border: 1px solid var(--gold-dim);
@@ -315,6 +343,21 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.match-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.match-btn {
+  padding: 4px 7px;
+  font-size: 10.5px;
+  flex: 0 0 auto;
 }
 
 .trigger-card {

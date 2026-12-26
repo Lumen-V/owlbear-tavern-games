@@ -120,8 +120,8 @@ select {
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: safe center;
+  justify-content: safe center;
   overflow: auto;
 }
 
@@ -254,10 +254,12 @@ select {
 .solitaire-board {
   width: 100%;
   max-width: 660px;
-  height: 100%;
+  min-height: 100%;
+  height: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding-bottom: 20px;
 }
 
 .sol-top {
@@ -329,11 +331,19 @@ select {
 
 .durak-deck-info {
   display: flex;
-  gap: 14px;
+  align-items: center;
+  gap: 12px;
   padding: 6px 12px;
   background: var(--oak-mid);
   border: 1px solid var(--gold-dim);
   border-radius: 8px;
+}
+
+.durak-deck-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
 }
 
 .durak-table {
@@ -703,6 +713,12 @@ select {
 .naval-cell.hit {
   background: #7f1d1d;
   color: #fde047;
+}
+
+.naval-cell.sunk {
+  background: #450a0a;
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.65);
 }
 
 @media (max-width: 680px) {

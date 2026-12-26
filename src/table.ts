@@ -16,8 +16,13 @@ import {
   CHANNEL_DIFF,
   CHANNEL_MATCH_CLOSE,
   CHANNEL_MATCH_UPDATE,
+  CHANNEL_REQUEST_STATE,
   CHANNEL_SYNC,
   GameId,
+  isValidDifficulty,
+  isValidGameId,
+  isValidMode,
+  isValidSeat,
   MODAL_ID,
   OpponentMode,
   SeatRole,
@@ -31,12 +36,18 @@ const closeBtn = document.getElementById("close-btn") as HTMLButtonElement;
 const boardRoot = document.getElementById("board-root") as HTMLElement;
 
 const params = new URLSearchParams(window.location.search);
-const game = (params.get("game") as GameId) || "chess";
-const mode = (params.get("mode") as OpponentMode) || "bot";
-let currentDiff: BotDifficulty = (params.get("diff") as BotDifficulty) || "hard";
-const roomKey = params.get("room") || "default";
-const seat: SeatRole = (params.get("seat") as SeatRole) || "host";
-const lang = (params.get("lang") as Lang) || "ru";
+const rawGame = params.get("game");
+const game: GameId = isValidGameId(rawGame) ? rawGame : "chess";
+const rawMode = params.get("mode");
+const mode: OpponentMode =
+  game === "solitaire" ? "bot" : isValidMode(rawMode) ? rawMode : "bot";
+const rawDiff = params.get("diff");
+let currentDiff: BotDifficulty = isValidDifficulty(rawDiff) ? rawDiff : "hard";
+const roomKey = (params.get("room") || "default").slice(0, 128);
+const rawSeat = params.get("seat");
+const seat: SeatRole = isValidSeat(rawSeat) ? rawSeat : "host";
+const rawLang = params.get("lang");
+const lang: Lang = rawLang === "en" ? "en" : "ru";
 
 const tr = TRANSLATIONS[lang];
 document.documentElement.lang = lang;
@@ -65,8 +76,15 @@ updateHeaderTitle();
   liveDiffSelect.appendChild(opt);
 });
 liveDiffSelect.value = currentDiff;
+liveDiffSelect.title = tr.changeDiffTitle;
 
 let hostName = "Player";
+let myRole: "GM" | "PLAYER" = "PLAYER";
+let myConnectionId = "";
+let boundGuestId: string | null = null;
+let boundHostId: string | null = null;
+const knownSpectators = new Set<string>();
+const seatedPvpIds = new Set<string>();
 
 const announceMatch = () => {
   if (!OBR.isAvailable || seat !== "host" || game === "solitaire") return;
@@ -83,14 +101,20 @@ const announceMatch = () => {
   });
 };
 
-closeBtn.addEventListener("click", () => {
-  if (OBR.isAvailable && seat === "host") {
+const sendMatchClose = () => {
+  if (OBR.isAvailable && seat === "host" && game !== "solitaire") {
     void OBR.broadcast.sendMessage(
       CHANNEL_MATCH_CLOSE,
       { roomKey },
       { destination: "REMOTE" }
     );
   }
+};
+
+window.addEventListener("pagehide", sendMatchClose);
+
+closeBtn.addEventListener("click", () => {
+  sendMatchClose();
   if (OBR.isAvailable) {
     void OBR.modal.close(MODAL_ID);
   } else {
@@ -99,6 +123,7 @@ closeBtn.addEventListener("click", () => {
 });
 
 let controller: {
+  getState?: () => unknown;
   updateState?: (state: unknown) => void;
   setDifficulty?: (diff: BotDifficulty) => void;
   reset: () => void;
@@ -117,30 +142,30 @@ const sendSync = (state: unknown) => {
 
 if (game === "chess") {
   const c = mountChess({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "checkers") {
   const c = mountCheckers({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "backgammon") {
   const c = mountBackgammon({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "durak") {
   const c = mountDurak({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "solitaire") {
   controller = mountSolitaire({ container: boardRoot, statusEl: statusBanner, tr });
 } else if (game === "dice") {
   const c = mountDice({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "naval") {
   const c = mountNaval({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "gomoku") {
   const c = mountGomoku({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "connect4") {
   const c = mountConnect4({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
-  controller = { updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 }
 
 newGameBtn.addEventListener("click", () => {
@@ -148,26 +173,32 @@ newGameBtn.addEventListener("click", () => {
 });
 
 liveDiffSelect.addEventListener("change", () => {
-  const nextDiff = liveDiffSelect.value as BotDifficulty;
+  if (OBR.isAvailable && myRole !== "GM") return;
+  const nextDiff = liveDiffSelect.value;
+  if (!isValidDifficulty(nextDiff)) return;
   currentDiff = nextDiff;
   controller?.setDifficulty?.(nextDiff);
   updateHeaderTitle();
+  announceMatch();
   if (OBR.isAvailable) {
     void OBR.broadcast.sendMessage(
       CHANNEL_DIFF,
       { roomKey, difficulty: nextDiff },
-      { destination: "ALL" }
+      { destination: "REMOTE" }
     );
   }
 });
 
 if (OBR.isAvailable) {
   OBR.onReady(async () => {
-    const [role, name] = await Promise.all([
+    const [role, name, connId] = await Promise.all([
       OBR.player.getRole(),
       OBR.player.getName(),
+      OBR.player.getConnectionId(),
     ]);
+    myRole = role;
     hostName = name;
+    myConnectionId = connId;
 
     // Show live difficulty switcher exclusively to the GM during bot matches
     if (role === "GM" && mode === "bot" && game !== "solitaire") {
@@ -176,21 +207,101 @@ if (OBR.isAvailable) {
 
     announceMatch();
 
+    if (seat === "host" && mode === "pvp" && controller?.getState) {
+      sendSync(controller.getState());
+    } else if ((seat === "guest" || seat === "spectator") && game !== "solitaire") {
+      void OBR.broadcast.sendMessage(
+        CHANNEL_REQUEST_STATE,
+        { roomKey, game, seat },
+        { destination: "REMOTE" }
+      );
+    }
+
+    OBR.broadcast.onMessage(CHANNEL_REQUEST_STATE, (event) => {
+      void (async () => {
+        const msg = event.data as { roomKey?: unknown; game?: unknown; seat?: unknown };
+        if (msg?.roomKey !== roomKey || msg?.game !== game) return;
+        const players = await OBR.party.getPlayers();
+        const sender = players.find((p) => p.connectionId === event.connectionId);
+        if (!sender) return;
+
+        if (msg.seat === "spectator") {
+          knownSpectators.add(event.connectionId);
+        } else if (seat === "host" && mode === "pvp" && msg.seat === "guest") {
+          if (boundGuestId && !players.some((p) => p.connectionId === boundGuestId)) {
+            boundGuestId = null;
+          }
+          if (!boundGuestId || boundGuestId === event.connectionId) {
+            boundGuestId = event.connectionId;
+            knownSpectators.delete(event.connectionId);
+          }
+        }
+
+        if (seat === "host" && controller?.getState) {
+          sendSync(controller.getState());
+        }
+      })();
+    });
+
     OBR.broadcast.onMessage(CHANNEL_SYNC, (event) => {
-      const msg = event.data as { roomKey: string; game: GameId; state: unknown };
-      if (msg?.roomKey === roomKey && msg?.game === game && controller?.updateState) {
+      void (async () => {
+        const msg = event.data as { roomKey?: unknown; game?: unknown; state?: unknown };
+        if (msg?.roomKey !== roomKey || msg?.game !== game || !controller?.updateState) return;
+        const players = await OBR.party.getPlayers();
+        const sender = players.find((p) => p.connectionId === event.connectionId);
+        if (!sender) return;
+
+        if (seat === "host") {
+          if (mode !== "pvp" || knownSpectators.has(event.connectionId)) return;
+          if (boundGuestId && !players.some((p) => p.connectionId === boundGuestId)) {
+            boundGuestId = null;
+          }
+          if (boundGuestId && boundGuestId !== event.connectionId) return;
+          boundGuestId = event.connectionId;
+        } else if (seat === "guest") {
+          if (knownSpectators.has(event.connectionId)) return;
+          if (boundHostId && !players.some((p) => p.connectionId === boundHostId)) {
+            boundHostId = null;
+          }
+          if (boundHostId && boundHostId !== event.connectionId) return;
+          boundHostId = event.connectionId;
+        } else {
+          if (knownSpectators.has(event.connectionId)) return;
+          for (const id of Array.from(seatedPvpIds)) {
+            if (!players.some((p) => p.connectionId === id)) seatedPvpIds.delete(id);
+          }
+          if (mode === "bot") {
+            if (seatedPvpIds.size > 0 && !seatedPvpIds.has(event.connectionId)) return;
+            seatedPvpIds.add(event.connectionId);
+          } else {
+            if (seatedPvpIds.size >= 2 && !seatedPvpIds.has(event.connectionId)) return;
+            seatedPvpIds.add(event.connectionId);
+          }
+        }
+
         controller.updateState(msg.state);
-      }
+      })();
     });
 
     OBR.broadcast.onMessage(CHANNEL_DIFF, (event) => {
-      const msg = event.data as { roomKey: string; difficulty: BotDifficulty };
-      if (msg?.roomKey === roomKey && msg?.difficulty) {
+      void (async () => {
+        const msg = event.data as { roomKey?: unknown; difficulty?: unknown };
+        if (msg?.roomKey !== roomKey || !isValidDifficulty(msg?.difficulty)) return;
+
+        if (event.connectionId === myConnectionId) {
+          if (myRole !== "GM") return;
+        } else {
+          const players = await OBR.party.getPlayers();
+          const sender = players.find((p) => p.connectionId === event.connectionId);
+          if (!sender || sender.role !== "GM") return;
+        }
+
         currentDiff = msg.difficulty;
         liveDiffSelect.value = msg.difficulty;
         controller?.setDifficulty?.(msg.difficulty);
         updateHeaderTitle();
-      }
+        announceMatch();
+      })();
     });
   });
 }

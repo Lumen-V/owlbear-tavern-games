@@ -15,6 +15,9 @@ import {
   CHANNEL_MATCH_UPDATE,
   EXTENSION_ID,
   GameId,
+  isValidDifficulty,
+  isValidGameId,
+  isValidMode,
   MODAL_ID,
   ObjectTriggerConfig,
   OpponentMode,
@@ -32,6 +35,10 @@ const diffPills = document.getElementById("diff-pills") as HTMLDivElement;
 const gamesGrid = document.getElementById("games-grid") as HTMLDivElement;
 const playBtn = document.getElementById("play-btn") as HTMLButtonElement;
 const inviteBtn = document.getElementById("invite-btn") as HTMLButtonElement;
+const inviteBanner = document.getElementById("invite-banner") as HTMLElement;
+const inviteText = document.getElementById("invite-text") as HTMLDivElement;
+const inviteAcceptBtn = document.getElementById("invite-accept-btn") as HTMLButtonElement;
+const inviteDeclineBtn = document.getElementById("invite-decline-btn") as HTMLButtonElement;
 const matchesTitle = document.getElementById("matches-title") as HTMLSpanElement;
 const matchesList = document.getElementById("matches-list") as HTMLDivElement;
 const triggerTitle = document.getElementById("trigger-title") as HTMLSpanElement;
@@ -46,8 +53,9 @@ let selectedGame: GameId = "chess";
 let selectedMode: OpponentMode = "bot";
 let selectedDiff: BotDifficulty = "hard";
 let currentSelectedItem: Item | null = null;
-let lastAutoTriggeredId: string | null = null;
-let lastAutoTriggeredAt = 0;
+let lastSelectionId: string | null = null;
+let pendingInvite: { game: GameId; roomKey: string; hostName: string } | null = null;
+const MATCH_TTL_MS = 5 * 60 * 1000;
 const activeMatches = new Map<string, ActiveMatchInfo>();
 
 function t() {
@@ -57,9 +65,41 @@ function t() {
 function getTriggerConfig(item: Item): ObjectTriggerConfig | null {
   const raw = item.metadata?.[TRIGGER_META_KEY];
   if (raw && typeof raw === "object" && "game" in raw && "mode" in raw) {
-    return raw as ObjectTriggerConfig;
+    const candidate = raw as { game: unknown; mode: unknown; difficulty?: unknown };
+    if (isValidGameId(candidate.game) && isValidMode(candidate.mode)) {
+      return {
+        game: candidate.game,
+        mode: candidate.mode,
+        difficulty: isValidDifficulty(candidate.difficulty) ? candidate.difficulty : undefined,
+      };
+    }
   }
   return null;
+}
+
+function renderInviteBanner(): void {
+  const tr = t();
+  if (!pendingInvite) {
+    inviteBanner.classList.add("hidden");
+    return;
+  }
+  const gameName = tr.games[pendingInvite.game]?.name ?? pendingInvite.game;
+  inviteText.textContent = tr.invitePrompt(pendingInvite.hostName, gameName);
+  inviteAcceptBtn.textContent = tr.acceptBtn;
+  inviteDeclineBtn.textContent = tr.declineBtn;
+  inviteBanner.classList.remove("hidden");
+}
+
+function pruneStaleMatches(): boolean {
+  const now = Date.now();
+  let removed = false;
+  for (const [k, m] of activeMatches.entries()) {
+    if (now - m.updatedAt > MATCH_TTL_MS) {
+      activeMatches.delete(k);
+      removed = true;
+    }
+  }
+  return removed;
 }
 
 function applyLanguage(): void {
@@ -95,16 +135,14 @@ function applyLanguage(): void {
   });
 
   updateTriggerStatus();
+  renderInviteBanner();
   renderActiveMatches();
 }
 
 function renderActiveMatches(): void {
   const tr = t();
   matchesList.innerHTML = "";
-  const now = Date.now();
-  for (const [k, m] of activeMatches.entries()) {
-    if (now - m.updatedAt > 10 * 60 * 1000) activeMatches.delete(k);
-  }
+  pruneStaleMatches();
 
   if (activeMatches.size === 0) {
     const empty = document.createElement("div");
@@ -125,9 +163,29 @@ function renderActiveMatches(): void {
       match.mode === "bot" ? ` (${tr.difficulties[match.difficulty]})` : " (PvP)";
     info.textContent = `${match.hostName}: ${gameName}${diffLabel}`;
 
+    const actions = document.createElement("div");
+    actions.className = "match-actions";
+
+    if (match.mode === "pvp") {
+      const joinBtn = document.createElement("button");
+      joinBtn.type = "button";
+      joinBtn.className = "wax-btn match-btn";
+      joinBtn.textContent = tr.joinBtn;
+      joinBtn.addEventListener("click", () => {
+        openGameModal(
+          match.game,
+          match.mode,
+          match.roomKey,
+          "guest",
+          match.difficulty
+        );
+      });
+      actions.appendChild(joinBtn);
+    }
+
     const watchBtn = document.createElement("button");
     watchBtn.type = "button";
-    watchBtn.className = "oak-btn";
+    watchBtn.className = "oak-btn match-btn";
     watchBtn.textContent = tr.watchBtn;
     watchBtn.addEventListener("click", () => {
       openGameModal(
@@ -139,7 +197,8 @@ function renderActiveMatches(): void {
       );
     });
 
-    row.append(info, watchBtn);
+    actions.appendChild(watchBtn);
+    row.append(info, actions);
     matchesList.appendChild(row);
   }
 }
@@ -193,28 +252,25 @@ function openGameModal(
   });
 }
 
-async function refreshSelection(selection?: string[]): Promise<void> {
+async function refreshSelection(selection?: string[], skipAuto = false): Promise<void> {
   if (!selection || selection.length === 0) {
     currentSelectedItem = null;
-    lastAutoTriggeredId = null;
+    lastSelectionId = null;
     updateTriggerStatus();
     return;
   }
 
-  const items = await OBR.scene.items.getItems((item) => item.id === selection[0]);
+  const nextId = selection[0];
+  const selectionChanged = nextId !== lastSelectionId;
+  lastSelectionId = nextId;
+
+  const items = await OBR.scene.items.getItems((item) => item.id === nextId);
   currentSelectedItem = items[0] ?? null;
   updateTriggerStatus();
 
-  if (currentSelectedItem && triggerAutoCheckbox.checked) {
+  if (!skipAuto && selectionChanged && currentSelectedItem && triggerAutoCheckbox.checked) {
     const cfg = getTriggerConfig(currentSelectedItem);
-    const now = Date.now();
-    if (
-      cfg &&
-      (lastAutoTriggeredId !== currentSelectedItem.id ||
-        now - lastAutoTriggeredAt > 2500)
-    ) {
-      lastAutoTriggeredId = currentSelectedItem.id;
-      lastAutoTriggeredAt = now;
+    if (cfg) {
       openGameModal(
         cfg.game,
         cfg.mode,
@@ -231,7 +287,7 @@ async function bindSelectedGame(): Promise<void> {
   const targetId = currentSelectedItem.id;
   const cfg: ObjectTriggerConfig = {
     game: selectedGame,
-    mode: selectedMode,
+    mode: selectedGame === "solitaire" ? "bot" : selectedMode,
     difficulty: selectedDiff,
   };
   await OBR.scene.items.updateItems([targetId], (draft) => {
@@ -239,7 +295,7 @@ async function bindSelectedGame(): Promise<void> {
       item.metadata[TRIGGER_META_KEY] = cfg;
     }
   });
-  await refreshSelection([targetId]);
+  await refreshSelection([targetId], true);
 }
 
 async function unbindSelectedGame(): Promise<void> {
@@ -250,7 +306,7 @@ async function unbindSelectedGame(): Promise<void> {
       delete item.metadata[TRIGGER_META_KEY];
     }
   });
-  await refreshSelection([targetId]);
+  await refreshSelection([targetId], true);
 }
 
 async function registerContextMenus(): Promise<void> {
@@ -273,7 +329,13 @@ async function registerContextMenus(): Promise<void> {
       if (!item) return;
       const cfg = getTriggerConfig(item);
       if (cfg) {
-        openGameModal(cfg.game, cfg.mode, `obj-${item.id}`, "host");
+        openGameModal(
+          cfg.game,
+          cfg.mode,
+          `obj-${item.id}`,
+          "host",
+          cfg.difficulty ?? selectedDiff
+        );
       }
     },
   });
@@ -353,13 +415,30 @@ function setupDomEvents(): void {
   });
 
   inviteBtn.addEventListener("click", () => {
-    const roomKey = `pvp-${selectedGame}`;
-    void OBR.broadcast.sendMessage(
-      CHANNEL_INVITE,
-      { game: selectedGame, roomKey },
-      { destination: "REMOTE" }
-    );
+    const roomKey = `pvp-${selectedGame}-${Date.now()}`;
+    if (OBR.isReady) {
+      void OBR.player.getName().then((hostName) => {
+        void OBR.broadcast.sendMessage(
+          CHANNEL_INVITE,
+          { game: selectedGame, roomKey, hostName },
+          { destination: "REMOTE" }
+        );
+      });
+    }
     openGameModal(selectedGame, "pvp", roomKey, "host");
+  });
+
+  inviteAcceptBtn.addEventListener("click", () => {
+    if (!pendingInvite) return;
+    const inv = pendingInvite;
+    pendingInvite = null;
+    renderInviteBanner();
+    openGameModal(inv.game, "pvp", inv.roomKey, "guest");
+  });
+
+  inviteDeclineBtn.addEventListener("click", () => {
+    pendingInvite = null;
+    renderInviteBanner();
   });
 
   bindBtn.addEventListener("click", () => {
@@ -378,27 +457,76 @@ async function init(): Promise<void> {
   OBR.onReady(async () => {
     await registerContextMenus();
 
+    window.setInterval(() => {
+      if (pruneStaleMatches()) renderActiveMatches();
+    }, 30_000);
+
     OBR.broadcast.onMessage(CHANNEL_INVITE, (event) => {
-      const data = event.data as { game: GameId; roomKey: string };
-      if (data?.game && data?.roomKey) {
-        openGameModal(data.game, "pvp", data.roomKey, "guest");
-      }
+      void (async () => {
+        const players = await OBR.party.getPlayers();
+        const sender = players.find((p) => p.connectionId === event.connectionId);
+        if (!sender) return;
+        const data = event.data as { game?: unknown; roomKey?: unknown; hostName?: unknown };
+        if (
+          isValidGameId(data?.game) &&
+          data.game !== "solitaire" &&
+          typeof data?.roomKey === "string" &&
+          data.roomKey.length > 0
+        ) {
+          pendingInvite = {
+            game: data.game,
+            roomKey: data.roomKey.slice(0, 128),
+            hostName: (typeof data.hostName === "string" && data.hostName.trim()
+              ? data.hostName.trim()
+              : sender.name || "Player"
+            ).slice(0, 64),
+          };
+          renderInviteBanner();
+        }
+      })();
     });
 
     OBR.broadcast.onMessage(CHANNEL_MATCH_UPDATE, (event) => {
-      const info = event.data as ActiveMatchInfo;
-      if (info?.roomKey) {
-        activeMatches.set(info.roomKey, info);
-        renderActiveMatches();
-      }
+      void (async () => {
+        const players = await OBR.party.getPlayers();
+        const sender = players.find((p) => p.connectionId === event.connectionId);
+        if (!sender) return;
+        const info = event.data as Partial<ActiveMatchInfo>;
+        if (
+          typeof info?.roomKey === "string" &&
+          info.roomKey.length > 0 &&
+          isValidGameId(info.game) &&
+          info.game !== "solitaire" &&
+          isValidMode(info.mode) &&
+          isValidDifficulty(info.difficulty)
+        ) {
+          activeMatches.set(info.roomKey.slice(0, 128), {
+            roomKey: info.roomKey.slice(0, 128),
+            game: info.game,
+            mode: info.mode,
+            difficulty: info.difficulty,
+            hostName: (typeof info.hostName === "string" && info.hostName.trim()
+              ? info.hostName.trim()
+              : sender.name || "Player"
+            ).slice(0, 64),
+            updatedAt: Date.now(),
+          });
+          renderActiveMatches();
+        }
+      })();
     });
 
     OBR.broadcast.onMessage(CHANNEL_MATCH_CLOSE, (event) => {
-      const data = event.data as { roomKey?: string };
-      if (data?.roomKey) {
-        activeMatches.delete(data.roomKey);
-        renderActiveMatches();
-      }
+      void (async () => {
+        const players = await OBR.party.getPlayers();
+        const sender = players.find((p) => p.connectionId === event.connectionId);
+        if (!sender) return;
+        const data = event.data as { roomKey?: unknown };
+        if (typeof data?.roomKey === "string" && data.roomKey.length > 0) {
+          activeMatches.delete(data.roomKey);
+          renderActiveMatches();
+        }
+      })();
     });
 
     const checkScene = async (ready: boolean) => {

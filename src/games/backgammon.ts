@@ -148,6 +148,43 @@ function roll2d6(): number[] {
   return d1 === d2 ? [d1, d1, d1, d1] : [d1, d2];
 }
 
+function isValidBackgammonState(s: unknown): s is BackgammonState {
+  if (!s || typeof s !== "object") return false;
+  const x = s as Record<string, unknown>;
+  if (
+    !Array.isArray(x.points) ||
+    x.points.length !== 24 ||
+    !x.points.every((v) => typeof v === "number" && Number.isFinite(v))
+  ) {
+    return false;
+  }
+  if (
+    !Array.isArray(x.bar) ||
+    x.bar.length !== 2 ||
+    !x.bar.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)
+  ) {
+    return false;
+  }
+  if (
+    !Array.isArray(x.off) ||
+    x.off.length !== 2 ||
+    !x.off.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)
+  ) {
+    return false;
+  }
+  if (x.turn !== 0 && x.turn !== 1) return false;
+  if (
+    !Array.isArray(x.dice) ||
+    x.dice.length > 4 ||
+    !x.dice.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 6)
+  ) {
+    return false;
+  }
+  if (typeof x.rolled !== "boolean") return false;
+  if (x.winner !== null && x.winner !== 0 && x.winner !== 1) return false;
+  return true;
+}
+
 export function mountBackgammon(params: {
   container: HTMLElement;
   statusEl: HTMLElement;
@@ -157,6 +194,7 @@ export function mountBackgammon(params: {
   mySeat: SeatRole;
   onSync: (state: BackgammonState) => void;
 }): {
+  getState: () => BackgammonState;
   updateState: (state: BackgammonState) => void;
   setDifficulty: (diff: BotDifficulty) => void;
   reset: () => void;
@@ -164,10 +202,27 @@ export function mountBackgammon(params: {
   let state = createInitialBackgammon();
   let selectedFrom: number | null = null;
   let currentDiff: BotDifficulty = params.difficulty;
+  let pendingTimer: number | null = null;
   const isSpectator = params.mySeat === "spectator";
   const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
 
+  const clearTimer = () => {
+    if (pendingTimer !== null) {
+      window.clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  };
+
+  const schedule = (fn: () => void, ms: number) => {
+    clearTimer();
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      fn();
+    }, ms);
+  };
+
   const endTurn = () => {
+    if (state.winner !== null) return;
     selectedFrom = null;
     state.turn = state.turn === 0 ? 1 : 0;
     state.dice = [];
@@ -179,10 +234,11 @@ export function mountBackgammon(params: {
 
   const maybeBotPlay = () => {
     if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
-    window.setTimeout(() => {
-      if (state.winner !== null || state.turn !== 1) return;
+    schedule(() => {
+      if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
       state.dice = roll2d6();
       state.rolled = true;
+      params.onSync(state);
       render();
 
       const scoreBotBoard = (b: BackgammonState): number => {
@@ -203,7 +259,7 @@ export function mountBackgammon(params: {
       };
 
       const stepBot = () => {
-        if (state.winner !== null || state.turn !== 1) return;
+        if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
         const moves = getLegalMoves(state, 1);
         if (moves.length === 0) {
           endTurn();
@@ -225,27 +281,28 @@ export function mountBackgammon(params: {
           state = applyBgMove(state, best, 1);
         } else {
           const jitter = currentDiff === "easy" ? 28 : 10;
-          moves.sort((a, b) => {
-            const score = (m: BgMove) =>
-              (m.to === 24 ? 100 : 0) +
-              (m.to < 24 && state.points[m.to] === 1 ? 55 : 0) +
-              (m.from === -1 ? 35 : 0) +
-              m.die +
-              (Math.random() - 0.5) * jitter;
-            return score(b) - score(a);
-          });
-          state = applyBgMove(state, moves[0], 1);
+          const scored = moves.map((move) => ({
+            move,
+            score:
+              (move.to === 24 ? 100 : 0) +
+              (move.to < 24 && state.points[move.to] === 1 ? 55 : 0) +
+              (move.from === -1 ? 35 : 0) +
+              move.die +
+              (Math.random() - 0.5) * jitter,
+          }));
+          scored.sort((a, b) => b.score - a.score);
+          state = applyBgMove(state, scored[0].move, 1);
         }
         params.onSync(state);
         render();
         if (state.winner === null && state.dice.length > 0) {
-          window.setTimeout(stepBot, 320);
+          schedule(stepBot, 320);
         } else if (state.winner === null) {
-          window.setTimeout(endTurn, 300);
+          schedule(endTurn, 300);
         }
       };
 
-      window.setTimeout(stepBot, 450);
+      schedule(stepBot, 450);
     }, 500);
   };
 
@@ -303,7 +360,9 @@ export function mountBackgammon(params: {
           params.onSync(state);
           render();
           if (state.winner === null && getLegalMoves(state, myTurn).length === 0) {
-            window.setTimeout(endTurn, 400);
+            schedule(() => {
+              if (state.winner === null && state.turn === myTurn) endTurn();
+            }, 400);
           }
           return;
         }
@@ -349,7 +408,9 @@ export function mountBackgammon(params: {
         params.onSync(state);
         render();
         if (getLegalMoves(state, myTurn).length === 0) {
-          window.setTimeout(endTurn, 800);
+          schedule(() => {
+            if (state.winner === null && state.turn === myTurn) endTurn();
+          }, 800);
         }
       });
       diceControls.appendChild(rollBtn);
@@ -360,19 +421,22 @@ export function mountBackgammon(params: {
         state.dice.length > 0 ? `[ ${state.dice.join(" · ")} ]` : "—";
       diceControls.appendChild(diceSpan);
 
-      const bearMove = activeMoves.find((m) => m.to === 24);
-      if (bearMove) {
+      const bearMoves = activeMoves.filter((m) => m.to === 24);
+      for (const bearMove of bearMoves) {
         const bearBtn = document.createElement("button");
         bearBtn.type = "button";
         bearBtn.className = "wax-btn";
-        bearBtn.textContent = "Bear Off";
+        bearBtn.textContent =
+          bearMoves.length > 1 ? `Bear Off (${bearMove.die})` : "Bear Off";
         bearBtn.addEventListener("click", () => {
           selectedFrom = null;
           state = applyBgMove(state, bearMove, myTurn);
           params.onSync(state);
           render();
           if (state.winner === null && getLegalMoves(state, myTurn).length === 0) {
-            window.setTimeout(endTurn, 400);
+            schedule(() => {
+              if (state.winner === null && state.turn === myTurn) endTurn();
+            }, 400);
           }
         });
         diceControls.appendChild(bearBtn);
@@ -393,7 +457,10 @@ export function mountBackgammon(params: {
   render();
 
   return {
+    getState: () => state,
     updateState(next) {
+      if (!isValidBackgammonState(next)) return;
+      clearTimer();
       state = next;
       selectedFrom = null;
       render();
@@ -402,6 +469,7 @@ export function mountBackgammon(params: {
       currentDiff = diff;
     },
     reset() {
+      clearTimer();
       selectedFrom = null;
       state = createInitialBackgammon();
       params.onSync(state);

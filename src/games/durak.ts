@@ -20,9 +20,16 @@ export interface DurakState {
   attacker: 0 | 1;
   turn: 0 | 1;
   winner: 0 | 1 | "draw" | null;
+  isFirstBout: boolean;
 }
 
 const SUITS: Suit[] = ["♠", "♥", "♦", "♣"];
+const SUIT_TEXT: Record<Suit, string> = {
+  "♠": "\u2660\uFE0E",
+  "♥": "\u2665\uFE0E",
+  "♦": "\u2666\uFE0E",
+  "♣": "\u2663\uFE0E",
+};
 const RANK_NAMES: Record<number, string> = {
   6: "6",
   7: "7",
@@ -63,7 +70,59 @@ function createInitialDurak(): DurakState {
     attacker: 0,
     turn: 0,
     winner: null,
+    isFirstBout: true,
   };
+}
+
+function maxAttackCards(s: DurakState): number {
+  return s.isFirstBout ? 5 : 6;
+}
+
+function isValidCard(c: unknown): c is Card {
+  if (!c || typeof c !== "object") return false;
+  const x = c as Record<string, unknown>;
+  return (
+    typeof x.suit === "string" &&
+    (SUITS as string[]).includes(x.suit) &&
+    typeof x.rank === "number" &&
+    Number.isInteger(x.rank) &&
+    x.rank >= 6 &&
+    x.rank <= 14
+  );
+}
+
+function isValidDurakState(s: unknown): s is DurakState {
+  if (!s || typeof s !== "object") return false;
+  const x = s as Record<string, unknown>;
+  if (!Array.isArray(x.deck) || !x.deck.every(isValidCard)) return false;
+  if (typeof x.trumpSuit !== "string" || !(SUITS as string[]).includes(x.trumpSuit)) {
+    return false;
+  }
+  if (x.trumpCard !== null && !isValidCard(x.trumpCard)) return false;
+  if (
+    !Array.isArray(x.hands) ||
+    x.hands.length !== 2 ||
+    !Array.isArray(x.hands[0]) ||
+    !x.hands[0].every(isValidCard) ||
+    !Array.isArray(x.hands[1]) ||
+    !x.hands[1].every(isValidCard)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(x.table)) return false;
+  for (const pair of x.table) {
+    if (!pair || typeof pair !== "object") return false;
+    const p = pair as Record<string, unknown>;
+    if (!isValidCard(p.attack)) return false;
+    if (p.defense !== null && !isValidCard(p.defense)) return false;
+  }
+  if (x.attacker !== 0 && x.attacker !== 1) return false;
+  if (x.turn !== 0 && x.turn !== 1) return false;
+  if (x.winner !== null && x.winner !== 0 && x.winner !== 1 && x.winner !== "draw") {
+    return false;
+  }
+  if (x.isFirstBout !== undefined && typeof x.isFirstBout !== "boolean") return false;
+  return true;
 }
 
 function canBeat(attack: Card, defense: Card, trump: Suit): boolean {
@@ -98,15 +157,32 @@ export function mountDurak(params: {
   mySeat: SeatRole;
   onSync: (state: DurakState) => void;
 }): {
+  getState: () => DurakState;
   updateState: (state: DurakState) => void;
   setDifficulty: (diff: BotDifficulty) => void;
   reset: () => void;
 } {
   let state = createInitialDurak();
   let currentDiff: BotDifficulty = params.difficulty;
+  let pendingTimer: number | null = null;
   const isSpectator = params.mySeat === "spectator";
   const mySeatIdx: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
   const oppIdx: 0 | 1 = mySeatIdx === 0 ? 1 : 0;
+
+  const clearTimer = () => {
+    if (pendingTimer !== null) {
+      window.clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  };
+
+  const schedule = (fn: () => void, ms: number) => {
+    clearTimer();
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      fn();
+    }, ms);
+  };
 
   const refillHands = (s: DurakState) => {
     const first = s.attacker;
@@ -130,10 +206,12 @@ export function mountDurak(params: {
         if (p.defense) state.hands[defender].push(p.defense);
       }
       state.table = [];
+      state.isFirstBout = false;
       refillHands(state);
       state.turn = state.attacker;
     } else {
       state.table = [];
+      state.isFirstBout = false;
       refillHands(state);
       state.attacker = defender;
       state.turn = state.attacker;
@@ -145,24 +223,25 @@ export function mountDurak(params: {
 
   const maybeBotAct = () => {
     if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
-    window.setTimeout(() => {
-      if (state.winner !== null || state.turn !== 1) return;
+    schedule(() => {
+      if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
       const botHand = sortHand(state.hands[1], state.trumpSuit);
 
       if (state.attacker === 1) {
         // Bot is attacking
         if (state.table.length === 0) {
           let card = botHand[0];
-          if (currentDiff === "hard" || currentDiff === "sharp") {
-            const nonTrumps = botHand.filter((c) => c.suit !== state.trumpSuit);
-            const pool = nonTrumps.length > 0 ? nonTrumps : botHand;
+          const nonTrumps = botHand.filter((c) => c.suit !== state.trumpSuit);
+          const pool = nonTrumps.length > 0 ? nonTrumps : botHand;
+          if (currentDiff === "easy") {
+            card = pool[Math.floor(Math.random() * pool.length)];
+          } else if (currentDiff === "medium") {
+            card = pool[0];
+          } else {
             const paired = pool.find(
               (c) => pool.filter((o) => o.rank === c.rank).length >= 2
             );
             card = paired ?? pool[0];
-          } else {
-            const nonTrumps = botHand.filter((c) => c.suit !== state.trumpSuit);
-            card = nonTrumps[0] ?? botHand[0];
           }
           if (!card) return;
           state.hands[1] = state.hands[1].filter((c) => c !== card);
@@ -170,20 +249,25 @@ export function mountDurak(params: {
           state.turn = 0;
         } else {
           const ranks = tableRanks(state.table);
+          const canThrowMore =
+            state.table.length < maxAttackCards(state) &&
+            state.hands[0].length > state.table.filter((p) => !p.defense).length;
           const allowTrumpThrow =
-            (currentDiff === "hard" || currentDiff === "sharp") &&
-            state.deck.length === 0 &&
-            state.hands[0].length <= 3;
-          const extra = botHand.find(
-            (c) =>
-              ranks.has(c.rank) &&
-              (c.suit !== state.trumpSuit || allowTrumpThrow)
-          );
-          if (
-            extra &&
-            state.hands[0].length >
-              state.table.filter((p) => !p.defense).length
-          ) {
+            (currentDiff === "sharp" &&
+              state.deck.length === 0 &&
+              state.hands[0].length <= 3) ||
+            (currentDiff === "hard" &&
+              state.deck.length === 0 &&
+              state.hands[0].length <= 4);
+          const extra =
+            currentDiff === "easy" && (state.table.length >= 2 || Math.random() < 0.5)
+              ? undefined
+              : botHand.find(
+                  (c) =>
+                    ranks.has(c.rank) &&
+                    (c.suit !== state.trumpSuit || allowTrumpThrow)
+                );
+          if (extra && canThrowMore) {
             state.hands[1] = state.hands[1].filter((c) => c !== extra);
             state.table.push({ attack: extra, defense: null });
             state.turn = 0;
@@ -202,16 +286,22 @@ export function mountDurak(params: {
           const beaters = botHand.filter((c) =>
             canBeat(attackCard, c, state.trumpSuit)
           );
-          const beater = beaters[0];
-          // Hard bot strategically takes early if forced to burn an Ace/King trump
+          const beater =
+            currentDiff === "easy" && beaters.length > 1 && Math.random() < 0.4
+              ? beaters[beaters.length - 1]
+              : beaters[0];
           const saveHighTrump =
-            (currentDiff === "hard" || (currentDiff === "sharp" && Math.random() < 0.7)) &&
-            state.deck.length > 6 &&
             beater &&
             beater.suit === state.trumpSuit &&
-            beater.rank >= 13 &&
             attackCard.suit !== state.trumpSuit &&
-            state.table.length === 1;
+            state.table.length === 1 &&
+            ((currentDiff === "hard" &&
+              ((beater.rank >= 13 && state.deck.length > 6) ||
+                (beater.rank >= 12 && state.deck.length > 10))) ||
+              (currentDiff === "sharp" &&
+                beater.rank >= 13 &&
+                state.deck.length > 6 &&
+                Math.random() < 0.7));
 
           if (beater && !saveHighTrump) {
             state.hands[1] = state.hands[1].filter((c) => c !== beater);
@@ -238,7 +328,13 @@ export function mountDurak(params: {
       clickable ? "clickable" : ""
     }`;
     btn.disabled = !clickable;
-    btn.innerHTML = `<span class="c-rank">${RANK_NAMES[card.rank]}</span><span class="c-suit">${card.suit}</span>`;
+    const rankSpan = document.createElement("span");
+    rankSpan.className = "c-rank";
+    rankSpan.textContent = RANK_NAMES[card.rank];
+    const suitSpan = document.createElement("span");
+    suitSpan.className = "c-suit";
+    suitSpan.textContent = SUIT_TEXT[card.suit];
+    btn.append(rankSpan, suitSpan);
     return btn;
   };
 
@@ -273,13 +369,37 @@ export function mountDurak(params: {
     for (let i = 0; i < state.hands[oppIdx].length; i++) {
       const back = document.createElement("div");
       back.className = "playing-card face-down mini";
-      back.innerHTML = `<span class="c-back"></span>`;
+      const inner = document.createElement("span");
+      inner.className = "c-back";
+      back.appendChild(inner);
       oppHandEl.appendChild(back);
     }
 
     const deckInfo = document.createElement("div");
     deckInfo.className = "durak-deck-info";
-    deckInfo.innerHTML = `<span>${tr.trump}: <strong>${state.trumpSuit}</strong></span><span>${tr.deckLeft}: <strong>${state.deck.length}</strong></span>`;
+    if (state.trumpCard) {
+      const trumpEl = renderCard(state.trumpCard, false);
+      trumpEl.classList.add("mini");
+      deckInfo.appendChild(trumpEl);
+    }
+    const deckStats = document.createElement("div");
+    deckStats.className = "durak-deck-stats";
+
+    const trumpRow = document.createElement("span");
+    trumpRow.append(`${tr.trump}: `);
+    const trumpStrong = document.createElement("strong");
+    trumpStrong.textContent = SUIT_TEXT[state.trumpSuit];
+    if (isRed(state.trumpSuit)) trumpStrong.style.color = "#f87171";
+    trumpRow.appendChild(trumpStrong);
+
+    const deckRow = document.createElement("span");
+    deckRow.append(`${tr.deckLeft}: `);
+    const deckStrong = document.createElement("strong");
+    deckStrong.textContent = String(state.deck.length);
+    deckRow.appendChild(deckStrong);
+
+    deckStats.append(trumpRow, deckRow);
+    deckInfo.appendChild(deckStats);
     topBar.append(oppHandEl, deckInfo);
 
     // Table area
@@ -334,7 +454,8 @@ export function mountDurak(params: {
         if (amAttacker) {
           playable =
             state.table.length === 0 ||
-            (ranks.has(card.rank) &&
+            (state.table.length < maxAttackCards(state) &&
+              ranks.has(card.rank) &&
               state.hands[oppIdx].length > state.table.filter((p) => !p.defense).length);
         } else if (openPairIdx !== -1) {
           playable = canBeat(state.table[openPairIdx].attack, card, state.trumpSuit);
@@ -368,14 +489,21 @@ export function mountDurak(params: {
   render();
 
   return {
+    getState: () => state,
     updateState(next) {
-      state = next;
+      if (!isValidDurakState(next)) return;
+      clearTimer();
+      state = {
+        ...next,
+        isFirstBout: next.isFirstBout ?? false,
+      };
       render();
     },
     setDifficulty(diff) {
       currentDiff = diff;
     },
     reset() {
+      clearTimer();
       state = createInitialDurak();
       params.onSync(state);
       render();

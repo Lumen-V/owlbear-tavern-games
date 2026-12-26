@@ -12,7 +12,7 @@ export interface DiceState {
 }
 
 const TARGET_SCORE = 2000;
-const DIE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+const DIE_FACES = ["", "\u2680\uFE0E", "\u2681\uFE0E", "\u2682\uFE0E", "\u2683\uFE0E", "\u2684\uFE0E", "\u2685\uFE0E"];
 
 export function createInitialDice(): DiceState {
   return {
@@ -43,12 +43,83 @@ function scoreSelection(values: number[]): number {
   return total;
 }
 
+function isAllScoring(values: number[]): boolean {
+  if (values.length === 0) return false;
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  for (const v of values) {
+    if (!Number.isInteger(v) || v < 1 || v > 6) return false;
+    counts[v]++;
+  }
+  for (const face of [2, 3, 4, 6]) {
+    if (counts[face] % 3 !== 0) return false;
+  }
+  return true;
+}
+
+function pickScoringIndices(values: number[]): { indices: number[]; score: number } {
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  for (const v of values) counts[v]++;
+  const keepCount = [0, 0, 0, 0, 0, 0, 0];
+  for (let face = 1; face <= 6; face++) {
+    keepCount[face] =
+      face === 1 || face === 5 ? counts[face] : Math.floor(counts[face] / 3) * 3;
+  }
+  const indices: number[] = [];
+  const remaining = [...keepCount];
+  const pickedVals: number[] = [];
+  for (let i = 0; i < values.length; i++) {
+    const face = values[i];
+    if (remaining[face] > 0) {
+      remaining[face]--;
+      indices.push(i);
+      pickedVals.push(face);
+    }
+  }
+  return { indices, score: scoreSelection(pickedVals) };
+}
+
 function hasAnyScoring(values: number[]): boolean {
   return scoreSelection(values) > 0;
 }
 
 function rollCount(n: number): number[] {
   return Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
+}
+
+function isValidDiceState(s: unknown): s is DiceState {
+  if (!s || typeof s !== "object") return false;
+  const x = s as Record<string, unknown>;
+  if (
+    !Array.isArray(x.scores) ||
+    x.scores.length !== 2 ||
+    !x.scores.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)
+  ) {
+    return false;
+  }
+  if (typeof x.turnScore !== "number" || !Number.isFinite(x.turnScore) || x.turnScore < 0) {
+    return false;
+  }
+  if (
+    !Array.isArray(x.dice) ||
+    x.dice.length < 1 ||
+    x.dice.length > 5 ||
+    !x.dice.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 6)
+  ) {
+    return false;
+  }
+  const diceLen = x.dice.length;
+  if (
+    !Array.isArray(x.keptIndices) ||
+    !x.keptIndices.every(
+      (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < diceLen
+    )
+  ) {
+    return false;
+  }
+  if (x.turn !== 0 && x.turn !== 1) return false;
+  if (typeof x.busted !== "boolean") return false;
+  if (x.winner !== null && x.winner !== 0 && x.winner !== 1) return false;
+  return true;
 }
 
 export function mountDice(params: {
@@ -60,6 +131,7 @@ export function mountDice(params: {
   mySeat: SeatRole;
   onSync: (state: DiceState) => void;
 }): {
+  getState: () => DiceState;
   updateState: (state: DiceState) => void;
   setDifficulty: (diff: BotDifficulty) => void;
   reset: () => void;
@@ -68,8 +140,24 @@ export function mountDice(params: {
   let rolledThisStep = false;
   let picked = new Set<number>();
   let currentDiff: BotDifficulty = params.difficulty;
+  let pendingTimer: number | null = null;
   const isSpectator = params.mySeat === "spectator";
   const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
+
+  const clearTimer = () => {
+    if (pendingTimer !== null) {
+      window.clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  };
+
+  const schedule = (fn: () => void, ms: number) => {
+    clearTimer();
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      fn();
+    }, ms);
+  };
 
   const nextTurn = (s: DiceState): DiceState => {
     rolledThisStep = false;
@@ -90,22 +178,24 @@ export function mountDice(params: {
     let diceLeft = 5;
     const bankThreshold =
       currentDiff === "easy"
-        ? 300
+        ? 250
         : currentDiff === "medium"
         ? 350
         : currentDiff === "sharp"
-        ? 400
-        : 450;
+        ? 450
+        : 500;
 
     const step = () => {
-      if (state.winner !== null || state.turn !== 1) return;
+      if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
       const rolled = rollCount(diceLeft);
-      const pts = scoreSelection(rolled);
+      const { indices: scoringIdx, score: pts } = pickScoringIndices(rolled);
       if (pts === 0) {
-        state = { ...state, dice: rolled, turnScore: 0, busted: true };
+        picked.clear();
+        state = { ...state, dice: rolled, keptIndices: [], turnScore: 0, busted: true };
         params.onSync(state);
         render();
-        window.setTimeout(() => {
+        schedule(() => {
+          if (state.winner !== null || state.turn !== 1) return;
           state = nextTurn(state);
           params.onSync(state);
           render();
@@ -114,25 +204,42 @@ export function mountDice(params: {
       }
 
       pot += pts;
+      diceLeft -= scoringIdx.length;
+      if (diceLeft <= 0) diceLeft = 5; // Hot dice!
+
       const newTotal = state.scores[1] + pot;
       const behind = state.scores[0] - state.scores[1];
-      const keepGoing =
-        (currentDiff === "hard" || currentDiff === "sharp") &&
-        newTotal < TARGET_SCORE &&
-        (pot < bankThreshold || (behind > 300 && diceLeft >= 3));
+      let keepGoing = false;
+      if (newTotal < TARGET_SCORE) {
+        if (currentDiff === "easy") {
+          keepGoing = pot < bankThreshold && diceLeft >= 3;
+        } else if (currentDiff === "medium") {
+          keepGoing = pot < bankThreshold && diceLeft >= 2;
+        } else if (currentDiff === "sharp") {
+          keepGoing =
+            (pot < bankThreshold && diceLeft >= 2) || (behind > 250 && diceLeft >= 2);
+        } else {
+          keepGoing =
+            (pot < bankThreshold && diceLeft >= 3) ||
+            (diceLeft === 5 && pot < 700) ||
+            (behind > 300 && diceLeft >= 2);
+        }
+      }
 
-      if (keepGoing && diceLeft >= 4) {
-        diceLeft = 3;
-        state = { ...state, dice: rolled, turnScore: pot, busted: false };
+      if (keepGoing) {
+        picked = new Set(scoringIdx);
+        state = { ...state, dice: rolled, keptIndices: scoringIdx, turnScore: pot, busted: false };
         params.onSync(state);
         render();
-        window.setTimeout(step, 620);
+        schedule(step, 620);
         return;
       }
 
+      picked = new Set(scoringIdx);
       state = {
         ...state,
         dice: rolled,
+        keptIndices: scoringIdx,
         turnScore: 0,
         scores: [state.scores[0], newTotal],
         winner: newTotal >= TARGET_SCORE ? 1 : null,
@@ -140,7 +247,8 @@ export function mountDice(params: {
       params.onSync(state);
       render();
       if (state.winner === null) {
-        window.setTimeout(() => {
+        schedule(() => {
+          if (state.winner !== null || state.turn !== 1) return;
           state = nextTurn(state);
           params.onSync(state);
           render();
@@ -148,7 +256,7 @@ export function mountDice(params: {
       }
     };
 
-    window.setTimeout(step, 600);
+    schedule(step, 600);
   };
 
   const render = () => {
@@ -172,19 +280,45 @@ export function mountDice(params: {
     const wrap = document.createElement("div");
     wrap.className = "dice-arena";
 
+    const pickedVals = Array.from(picked).map((i) => state.dice[i]);
+    const pickedValid = isAllScoring(pickedVals);
+    const pickedPts = pickedValid ? scoreSelection(pickedVals) : 0;
+
     const scoreboard = document.createElement("div");
     scoreboard.className = "dice-scoreboard";
-    scoreboard.innerHTML = `
-      <div class="dice-player ${state.turn === 0 ? "active" : ""}">
-        <span>${myTurn === 0 ? tr.yourTurn : "P1"}</span>
-        <strong>${state.scores[0]} / ${TARGET_SCORE}</strong>
-      </div>
-      <div class="dice-turn-pot">+${state.turnScore + scoreSelection(Array.from(picked).map((i) => state.dice[i]))}</div>
-      <div class="dice-player ${state.turn === 1 ? "active" : ""}">
-        <span>${params.mode === "bot" ? "Bot" : myTurn === 1 ? tr.yourTurn : "P2"}</span>
-        <strong>${state.scores[1]} / ${TARGET_SCORE}</strong>
-      </div>
-    `;
+
+    const p0El = document.createElement("div");
+    p0El.className = `dice-player${state.turn === 0 ? " active" : ""}`;
+    const p0Label = document.createElement("span");
+    p0Label.textContent = isSpectator
+      ? tr.hostLabel
+      : myTurn === 0
+      ? tr.youLabel
+      : tr.hostLabel;
+    const p0Score = document.createElement("strong");
+    p0Score.textContent = `${state.scores[0]} / ${TARGET_SCORE}`;
+    p0El.append(p0Label, p0Score);
+
+    const potEl = document.createElement("div");
+    potEl.className = "dice-turn-pot";
+    potEl.textContent = `+${state.turnScore + pickedPts}`;
+
+    const p1El = document.createElement("div");
+    p1El.className = `dice-player${state.turn === 1 ? " active" : ""}`;
+    const p1Label = document.createElement("span");
+    p1Label.textContent =
+      params.mode === "bot"
+        ? tr.botLabel
+        : isSpectator
+        ? tr.guestLabel
+        : myTurn === 1
+        ? tr.youLabel
+        : tr.guestLabel;
+    const p1Score = document.createElement("strong");
+    p1Score.textContent = `${state.scores[1]} / ${TARGET_SCORE}`;
+    p1El.append(p1Label, p1Score);
+
+    scoreboard.append(p0El, potEl, p1El);
 
     const tray = document.createElement("div");
     tray.className = "dice-tray";
@@ -198,6 +332,8 @@ export function mountDice(params: {
       btn.addEventListener("click", () => {
         if (picked.has(idx)) picked.delete(idx);
         else picked.add(idx);
+        state = { ...state, keptIndices: Array.from(picked) };
+        params.onSync(state);
         render();
       });
       tray.appendChild(btn);
@@ -210,15 +346,14 @@ export function mountDice(params: {
     rollBtn.type = "button";
     rollBtn.className = "wax-btn";
     rollBtn.textContent = tr.rollDice;
-    const pickedVals = Array.from(picked).map((i) => state.dice[i]);
-    const pickedPts = scoreSelection(pickedVals);
     rollBtn.disabled =
       isSpectator ||
       state.winner !== null ||
       state.turn !== myTurn ||
-      (rolledThisStep && pickedPts === 0);
+      (rolledThisStep && (!pickedValid || pickedPts === 0));
 
     rollBtn.addEventListener("click", () => {
+      if (rolledThisStep && (!pickedValid || pickedPts === 0)) return;
       let nextTurnScore = state.turnScore;
       let count = 5;
       if (rolledThisStep) {
@@ -231,10 +366,11 @@ export function mountDice(params: {
       rolledThisStep = true;
 
       if (!hasAnyScoring(rolled)) {
-        state = { ...state, dice: rolled, turnScore: 0, busted: true };
+        state = { ...state, dice: rolled, keptIndices: [], turnScore: 0, busted: true };
         params.onSync(state);
         render();
-        window.setTimeout(() => {
+        schedule(() => {
+          if (state.winner !== null || state.turn !== myTurn) return;
           state = nextTurn(state);
           params.onSync(state);
           render();
@@ -243,7 +379,13 @@ export function mountDice(params: {
         return;
       }
 
-      state = { ...state, dice: rolled, turnScore: nextTurnScore, busted: false };
+      state = {
+        ...state,
+        dice: rolled,
+        keptIndices: [],
+        turnScore: nextTurnScore,
+        busted: false,
+      };
       params.onSync(state);
       render();
     });
@@ -253,19 +395,22 @@ export function mountDice(params: {
     bankBtn.className = "oak-btn";
     bankBtn.textContent = tr.bankPoints;
     const totalToBank = state.turnScore + pickedPts;
+    const invalidHold = picked.size > 0 && !pickedValid;
     bankBtn.disabled =
       isSpectator ||
       state.winner !== null ||
       state.turn !== myTurn ||
       !rolledThisStep ||
+      invalidHold ||
       totalToBank <= 0;
 
     bankBtn.addEventListener("click", () => {
+      if (invalidHold || totalToBank <= 0) return;
       const nextScores: [number, number] = [...state.scores] as [number, number];
       nextScores[myTurn] += totalToBank;
       const won = nextScores[myTurn] >= TARGET_SCORE ? myTurn : null;
       if (won !== null) {
-        state = { ...state, scores: nextScores, turnScore: 0, winner: won };
+        state = { ...state, scores: nextScores, keptIndices: [], turnScore: 0, winner: won };
         params.onSync(state);
         render();
       } else {
@@ -285,16 +430,25 @@ export function mountDice(params: {
   render();
 
   return {
+    getState: () => state,
     updateState(next) {
+      if (!isValidDiceState(next)) return;
+      clearTimer();
       state = next;
-      rolledThisStep = false;
-      picked.clear();
+      if (isSpectator || next.turn !== myTurn) {
+        picked = new Set(next.keptIndices);
+        rolledThisStep = false;
+      } else {
+        picked.clear();
+        rolledThisStep = false;
+      }
       render();
     },
     setDifficulty(diff) {
       currentDiff = diff;
     },
     reset() {
+      clearTimer();
       rolledThisStep = false;
       picked.clear();
       state = createInitialDice();

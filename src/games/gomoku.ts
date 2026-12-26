@@ -106,6 +106,21 @@ function pickBotMove(board: number[][], diff: BotDifficulty): [number, number] {
   return best;
 }
 
+function isValidGomokuState(s: unknown): s is GomokuState {
+  if (!s || typeof s !== "object") return false;
+  const x = s as Record<string, unknown>;
+  if (!Array.isArray(x.board) || x.board.length !== SIZE) return false;
+  for (const row of x.board) {
+    if (!Array.isArray(row) || row.length !== SIZE) return false;
+    if (!row.every((v) => v === 0 || v === 1 || v === 2)) return false;
+  }
+  if (x.turn !== 0 && x.turn !== 1) return false;
+  if (x.winner !== null && x.winner !== 0 && x.winner !== 1 && x.winner !== "draw") {
+    return false;
+  }
+  return true;
+}
+
 export function mountGomoku(params: {
   container: HTMLElement;
   statusEl: HTMLElement;
@@ -115,14 +130,31 @@ export function mountGomoku(params: {
   mySeat: SeatRole;
   onSync: (state: GomokuState) => void;
 }): {
+  getState: () => GomokuState;
   updateState: (state: GomokuState) => void;
   setDifficulty: (diff: BotDifficulty) => void;
   reset: () => void;
 } {
   let state = createInitialGomoku();
   let currentDiff: BotDifficulty = params.difficulty;
+  let pendingTimer: number | null = null;
   const isSpectator = params.mySeat === "spectator";
   const myTurn: 0 | 1 = params.mode === "bot" ? 0 : params.mySeat === "guest" ? 1 : 0;
+
+  const clearTimer = () => {
+    if (pendingTimer !== null) {
+      window.clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  };
+
+  const schedule = (fn: () => void, ms: number) => {
+    clearTimer();
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      fn();
+    }, ms);
+  };
 
   const placeAt = (r: number, c: number, player: 0 | 1) => {
     if (state.board[r][c] !== 0 || state.winner !== null) return;
@@ -138,7 +170,8 @@ export function mountGomoku(params: {
     render();
 
     if (!isSpectator && params.mode === "bot" && state.winner === null && state.turn === 1) {
-      window.setTimeout(() => {
+      schedule(() => {
+        if (isSpectator || params.mode !== "bot" || state.winner !== null || state.turn !== 1) return;
         const [br, bc] = pickBotMove(state.board, currentDiff);
         placeAt(br, bc, 1);
       }, 280);
@@ -173,10 +206,10 @@ export function mountGomoku(params: {
         btn.className = "gomoku-cell";
         const val = state.board[r][c];
         if (val === 1) {
-          btn.textContent = "☉";
+          btn.textContent = "\u2609\uFE0E";
           btn.classList.add("p1");
         } else if (val === 2) {
-          btn.textContent = "☾";
+          btn.textContent = "\u263E\uFE0E";
           btn.classList.add("p2");
         }
         btn.disabled = isSpectator || val !== 0 || state.winner !== null || state.turn !== myTurn;
@@ -195,7 +228,10 @@ export function mountGomoku(params: {
   render();
 
   return {
+    getState: () => state,
     updateState(next) {
+      if (!isValidGomokuState(next)) return;
+      clearTimer();
       state = next;
       render();
     },
@@ -203,6 +239,7 @@ export function mountGomoku(params: {
       currentDiff = diff;
     },
     reset() {
+      clearTimer();
       state = createInitialGomoku();
       params.onSync(state);
       render();
