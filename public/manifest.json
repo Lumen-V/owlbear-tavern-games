@@ -1,8 +1,8 @@
 {
   "name": "Tavern Mini-Games",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "manifest_version": 1,
-  "description": "9 medieval tavern mini-games (Chess, Checkers, Backgammon, Durak, Solitaire, Tavern Dice, Naval Battle, Gomoku, Connect Four) with 4-tier AI, live GM difficulty switching, PvP multiplayer & invites, spectator mode, map-object triggers, and EN/RU.",
+  "description": "9 medieval mini-games with 4-tier AI, live GM difficulty, PvP invites, spectator mode, and map triggers.",
   "icon": "/icon.svg",
   "action": {
     "title": "Tavern Games",
