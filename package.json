@@ -1,9 +1,9 @@
 {
   "name": "owlbear-tavern-games",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
-  "description": "9 medieval tavern mini-games (Chess, Checkers, Backgammon, Durak, Solitaire, Tavern Dice, Naval Battle, Gomoku, Connect Four) for Owlbear Rodeo with 4-tier AI, live GM difficulty switching, PvP multiplayer & invites, spectator mode, map-object triggers, and EN/RU.",
+  "description": "10 medieval tavern mini-games (Gwent, Chess, Checkers, Backgammon, Durak, Solitaire, Tavern Dice, Naval Battle, Gomoku, Connect Four) for Owlbear Rodeo with 4-tier AI, live GM difficulty switching, PvP multiplayer & invites, spectator mode, map-object triggers, and EN/RU.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -1,8 +1,8 @@
 {
   "name": "Tavern Mini-Games",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "manifest_version": 1,
-  "description": "9 medieval mini-games with 4-tier AI, live GM difficulty, PvP invites, spectator mode, and map triggers.",
+  "description": "10 medieval games (incl. Gwent) with 4-tier AI, live GM difficulty, PvP invites, spectator mode, and triggers.",
   "icon": "/icon.svg",
   "action": {
     "title": "Tavern Games",

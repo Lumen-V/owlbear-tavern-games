@@ -9,6 +9,7 @@ export const CHANNEL_MATCH_UPDATE = `${EXTENSION_ID}/match-update`;
 export const CHANNEL_MATCH_CLOSE = `${EXTENSION_ID}/match-close`;
 
 export type GameId =
+  | "gwent"
   | "chess"
   | "backgammon"
   | "durak"
@@ -24,6 +25,7 @@ export type BotDifficulty = "easy" | "medium" | "sharp" | "hard";
 export type SeatRole = "host" | "guest" | "spectator";
 
 export const VALID_GAMES: readonly GameId[] = [
+  "gwent",
   "chess",
   "backgammon",
   "durak",

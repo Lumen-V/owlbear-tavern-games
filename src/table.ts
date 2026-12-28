@@ -7,6 +7,7 @@ import { mountConnect4 } from "./games/connect4";
 import { mountDice } from "./games/dice";
 import { mountDurak } from "./games/durak";
 import { mountGomoku } from "./games/gomoku";
+import { mountGwent } from "./games/gwent";
 import { mountNaval } from "./games/naval";
 import { mountSolitaire } from "./games/solitaire";
 import { Lang, TRANSLATIONS } from "./i18n";
@@ -140,7 +141,10 @@ const sendSync = (state: unknown) => {
   );
 };
 
-if (game === "chess") {
+if (game === "gwent") {
+  const c = mountGwent({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
+  controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
+} else if (game === "chess") {
   const c = mountChess({ container: boardRoot, statusEl: statusBanner, tr, mode, difficulty: currentDiff, mySeat: seat, onSync: sendSync });
   controller = { getState: c.getState, updateState: (s) => c.updateState(s as Parameters<typeof c.updateState>[0]), setDifficulty: c.setDifficulty, reset: c.reset };
 } else if (game === "checkers") {

@@ -7,9 +7,10 @@
 <a name="english"></a>
 ## English
 
-A medieval tavern-themed **Owlbear Rodeo 2.0** extension featuring **9 playable mini-games**, **4-tier AI bots**, **room PvP multiplayer with invites**, **live GM difficulty switching**, **spectator mode**, **map-object triggers**, and **EN/RU** localization.
+A medieval tavern-themed **Owlbear Rodeo 2.0** extension featuring **10 playable mini-games**, **4-tier AI bots**, **room PvP multiplayer with invites**, **live GM difficulty switching**, **spectator mode**, **map-object triggers**, and **EN/RU** localization.
 
 ### Included Mini-Games
+- **Gwent** (vs Bot or PvP) — classic 3-row faction card duel (Northern Realms vs Black Sun Empire): best of 3 rounds (2 life gems), 2-card mulligan, Leader abilities, Hero immunity, Spies, Medics (with revival picker and chaining), Tight Bond, Morale Boost, Muster, Commander's Horn, Scorch, Decoy (bounce spies/medics back to hand!), and Weather (Frost/Fog/Rain/Clear).
 - **Chess** (vs Bot or PvP) — legal moves, castling (including rook-capture and pawn-check validation), pawn auto-promotion to Queen, check/checkmate/stalemate. *Current limits: no en passant, underpromotion, 50-move rule, or threefold repetition yet.*
 - **Checkers** (vs Bot or PvP) — **Russian checkers rules**: flying kings, backward capture for regular pieces, mandatory captures, and multi-jump continuation staying on the same piece (including after promotion).
 - **Backgammon** (vs Bot or PvP) — 24-point oak board, 2d6 dice, doubles, bar, and bearing off (with separate controls when multiple dice can bear off from the same point).
@@ -40,8 +41,8 @@ During bot matches, the **GM** sees a live difficulty selector inside the game t
 2. In the extension menu, pick a game, mode (**Vs Bot** or **Vs Player**), and difficulty, then click **Bind Game** (or right-click the object → **Bind Tavern Game**).
 3. Whenever a player selects that object on the map (with **Auto-open on click** enabled) or uses **Play Tavern Game** in its context menu, the game table opens.
 
-### Peer-to-Peer Hidden-State Limitation (Durak & Naval Battle)
-Because Owlbear Rodeo extensions are static client-side web apps with no backend server, full game state (including opponent hands in **Durak** and ship placements in **Naval Battle**) is broadcast peer-to-peer over `OBR.broadcast` so PvP opponents and spectators stay synchronized. Players with browser dev tools could theoretically inspect broadcast payloads, so these games are designed for friendly tabletop play rather than high-stakes competitive enforcement.
+### Peer-to-Peer Hidden-State Limitation (Gwent, Durak & Naval Battle)
+Because Owlbear Rodeo extensions are static client-side web apps with no backend server, full game state (including opponent hands in **Gwent** / **Durak** and ship placements in **Naval Battle**) is broadcast peer-to-peer over `OBR.broadcast` so PvP opponents and spectators stay synchronized. Players with browser dev tools could theoretically inspect broadcast payloads, so these games are designed for friendly tabletop play rather than high-stakes competitive enforcement.
 
 ### Installation
 - **GitHub Pages**: `https://Lumen-V.github.io/owlbear-tavern-games/manifest.json`
@@ -52,9 +53,10 @@ Because Owlbear Rodeo extensions are static client-side web apps with no backend
 <a name="русский"></a>
 ## Русский
 
-Расширение для **Owlbear Rodeo 2.0** в средневековом стиле трактира: **9 мини-игр**, **4 уровня ИИ**, **сетевой PvP с приглашениями**, **смена сложности на лету для ГМа**, **режим зрителя**, **триггеры на объектах карты** и интерфейс **RU/EN**.
+Расширение для **Owlbear Rodeo 2.0** в средневековом стиле трактира: **10 мини-игр**, **4 уровня ИИ**, **сетевой PvP с приглашениями**, **смена сложности на лету для ГМа**, **режим зрителя**, **триггеры на объектах карты** и интерфейс **RU/EN**.
 
 ### Мини-игры
+- **Гвинт** (против Бота или PvP) — карточная дуэль двух фракций (Северные Королевства против Империи Чёрного Солнца): 3 ряда, 2 кристалла жизни (до 2 побед), замена 2 карт, способности лидеров, герои с иммунитетом, шпионы, медики с выбором карты из сброса, прочная связь, боевой дух, сбор, рог командира, казнь, чучело и погода (мороз/мгла/ливень/ясное небо).
 - **Шахматы** (против Бота или PvP) — полные легальные ходы, рокировка (с проверкой взятия ладьи и атаки пешек), автопревращение пешки в ферзя, шах, мат и пат. *Текущие ограничения: пока без взятия на проходе, превращения в лёгкую фигуру/ладью, правила 50 ходов и троекратного повторения.*
 - **Шашки** (против Бота или PvP) — **русские шашки**: дальнобойные дамки, бой назад для простых шашек, обязательный бой и продолжение серии взятий той же шашкой (в том числе после превращения в дамку).
 - **Нарды** (против Бота или PvP) — дубовая доска на 24 пункта, броски 2d6, дубли, бар и вывод шашек (с отдельными кнопками для разных кубиков при снятии с одного пункта).
@@ -85,8 +87,8 @@ Because Owlbear Rodeo extensions are static client-side web apps with no backend
 2. В меню модуля выберите игру, режим (**Против Бота** или **PvP**) и сложность, затем нажмите **«Привязать игру»** (или ПКМ по объекту → **«Привязать игру таверны»**).
 3. При выделении этого объекта (с включённой галочкой **«Открывать при клике»**) или через ПКМ → **«Открыть игру таверны»** сразу откроется игровой стол.
 
-### Ограничение P2P-синхронизации скрытого состояния (Дурак и Морской бой)
-Расширения Owlbear Rodeo являются статическими клиентскими приложениями без бэкенд-сервера, поэтому полное состояние партии (включая карты соперника в **Дураке** и расположение кораблей в **Морском бое**) передаётся напрямую через `OBR.broadcast` для синхронизации PvP и зрителей. Технически игрок может просмотреть сообщения в инструментах разработчика браузера, поэтому данные игры рассчитаны на дружеские партии за общим столом.
+### Ограничение P2P-синхронизации скрытого состояния (Гвинт, Дурак и Морской бой)
+Расширения Owlbear Rodeo являются статическими клиентскими приложениями без бэкенд-сервера, поэтому полное состояние партии (включая карты соперника в **Гвинте** / **Дураке** и расположение кораблей в **Морском бое**) передаётся напрямую через `OBR.broadcast` для синхронизации PvP и зрителей. Технически игрок может просмотреть сообщения в инструментах разработчика браузера, поэтому данные игры рассчитаны на дружеские партии за общим столом.
 
 ### Подключение
 - **GitHub Pages**: `https://Lumen-V.github.io/owlbear-tavern-games/manifest.json`

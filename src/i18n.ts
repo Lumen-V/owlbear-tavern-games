@@ -63,7 +63,7 @@ export interface Translations {
 
 const RU: Translations = {
   appTitle: "Игры Таверны",
-  subtitle: "9 средневековых мини-игр",
+  subtitle: "10 средневековых мини-игр",
   modeBot: "Против Бота",
   modePvp: "С игроком (PvP)",
   difficultyLabel: "Сложность бота:",
@@ -74,6 +74,7 @@ const RU: Translations = {
     hard: "Гроссмейстер",
   },
   games: {
+    gwent: { name: "Гвинт", desc: "Дуэль фракций: 3 ряда, шпионы, погода и герои" },
     chess: { name: "Шахматы", desc: "Королевская партия с альфа-бета ИИ" },
     checkers: { name: "Шашки", desc: "Обязательный бой, дамки и умный бот" },
     backgammon: { name: "Нарды", desc: "Короткие нарды на дубовой доске (2d6)" },
@@ -135,7 +136,7 @@ const RU: Translations = {
 
 const EN: Translations = {
   appTitle: "Tavern Games",
-  subtitle: "9 Medieval Mini-Games",
+  subtitle: "10 Medieval Mini-Games",
   modeBot: "Vs Bot (AI)",
   modePvp: "Vs Player (PvP)",
   difficultyLabel: "Bot difficulty:",
@@ -146,6 +147,7 @@ const EN: Translations = {
     hard: "Grandmaster",
   },
   games: {
+    gwent: { name: "Gwent", desc: "3-row faction duel: spies, weather, heroes" },
     chess: { name: "Chess", desc: "Royal strategy with alpha-beta AI" },
     checkers: { name: "Checkers", desc: "Forced captures, kings, deep AI" },
     backgammon: { name: "Backgammon", desc: "Classic oak board with 2d6 dice" },
